@@ -12,7 +12,8 @@ import { productsRouter } from './routes/products.routes.js';
 // تجهيز حساب الأدمن أول مرة (idempotent)
 export async function seedAdmin() {
   const email = config.admin.email.toLowerCase();
-  const existing = await get('SELECT id FROM users WHERE email = ?', [email]);
+  // لا ننشئ أدمن طالما فيه أدمن موجود بالفعل (يمنع التكرار لو اتغيّر الإيميل)
+  const existing = await get("SELECT id FROM users WHERE role = 'admin' LIMIT 1");
   if (!existing) {
     await run(
       `INSERT INTO users (role, name, phone, email, password_hash, created_at)
