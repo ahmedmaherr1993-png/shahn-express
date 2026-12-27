@@ -1,6 +1,10 @@
 import fs from 'node:fs';
-import path from 'node:path';
-import { dataDir, rootDir } from './config.js';
+import { createRequire } from 'node:module';
+import { dataDir } from './config.js';
+
+// استيراد ملف المنتجات بـ require عشان يتضمّن تلقائيًا في حزمة Vercel
+const require = createRequire(import.meta.url);
+const productsSeed = require('./products-seed.json');
 
 // محليًا: ملف SQLite في مجلد data. في الإنتاج: قاعدة Turso عبر متغيرات البيئة.
 const url = process.env.DB_URL || 'file:./data/app.db';
@@ -113,12 +117,8 @@ export async function initDb() {
 export async function seedProducts() {
   const count = Number((await get('SELECT COUNT(*) AS c FROM products')).c);
   if (count > 0) return;
-  let data;
-  try {
-    data = JSON.parse(fs.readFileSync(path.join(rootDir, 'src', 'products-seed.json'), 'utf8'));
-  } catch {
-    return; // لا يوجد ملف seed
-  }
+  const data = productsSeed;
+  if (!data) return;
   const ts = now();
   for (const [category, items] of Object.entries(data)) {
     for (const it of items) {
