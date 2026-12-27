@@ -1,7 +1,8 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import { get, all, run, lastId, now } from '../db.js';
 import { ah } from '../util.js';
-import { authenticate, requireAdmin } from '../auth.js';
+import { authenticate, requireAdmin, hashPassword } from '../auth.js';
 import { addEvent, getEvents, getItems, createOrder } from '../orders.service.js';
 import { STATUS_KEYS, STATUS_LABELS } from '../constants.js';
 import { getShippingProvider } from '../shipping/index.js';
@@ -59,19 +60,40 @@ adminRouter.get('/orders/:id', ah(async (req, res) => {
   res.json({ order: { ...order, items: await getItems(order.id), events: await getEvents(order.id) } });
 }));
 
-// ====== إنشاء طلب لعميل (الأدمن) ======
+// ====== إنشاء طلب لعميل (الأدمن) — عميل مسجّل أو اسم مكتوب ======
 adminRouter.post('/orders', ah(async (req, res) => {
   const b = req.body || {};
-  const customer = await get("SELECT id, name, phone FROM users WHERE id = ? AND role = 'customer'", [Number(b.customer_id)]);
-  if (!customer) return res.status(400).json({ error: 'اختار عميل صحيح' });
-  const recipient_name = (b.recipient_name || customer.name || '').trim();
-  const recipient_phone = (b.recipient_phone || customer.phone || '').trim();
   const address = (b.address || '').trim();
-  if (!recipient_phone) return res.status(400).json({ error: 'رقم موبايل المستلم مطلوب' });
   if (!address) return res.status(400).json({ error: 'عنوان التوصيل مطلوب' });
+
+  let customerId; let recipient_name; let recipient_phone;
+  const existing = b.customer_id
+    ? await get("SELECT id, name, phone FROM users WHERE id = ? AND role = 'customer'", [Number(b.customer_id)])
+    : null;
+
+  if (existing) {
+    customerId = existing.id;
+    recipient_name = (b.recipient_name || existing.name || '').trim();
+    recipient_phone = (b.recipient_phone || existing.phone || '').trim();
+  } else {
+    const cname = (b.customer_name || b.recipient_name || '').trim();
+    if (!cname) return res.status(400).json({ error: 'اختار عميل مسجّل أو اكتب اسم العميل' });
+    const cphone = (b.customer_phone || b.recipient_phone || '').trim();
+    // عميل غير مسجّل: ننشئ له سجل سريع (بدون إمكانية دخول)
+    const email = `guest_${Date.now()}_${crypto.randomInt(1000, 9999)}@atpro.local`;
+    const info = await run(
+      `INSERT INTO users (role, name, phone, email, password_hash, created_at)
+       VALUES ('customer', ?, ?, ?, ?, ?)`,
+      [cname, cphone || null, email, hashPassword(crypto.randomBytes(16).toString('hex')), now()],
+    );
+    customerId = lastId(info);
+    recipient_name = cname;
+    recipient_phone = cphone;
+  }
+
   try {
     const { orderId } = await createOrder({
-      customerId: customer.id, items: b.items, recipient_name, recipient_phone,
+      customerId, items: b.items, recipient_name, recipient_phone,
       city: (b.city || '').trim(), address, payment_type: b.payment_type, notes: (b.notes || '').trim(),
     });
     res.status(201).json({ order: { ...(await fullOrder(orderId)), items: await getItems(orderId), events: await getEvents(orderId) } });

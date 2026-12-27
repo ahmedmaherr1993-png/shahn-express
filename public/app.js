@@ -357,7 +357,9 @@ async function renderOrderBuilder() {
   let customers = [], products = [];
   try { customers = (await api('/api/admin/customers')).customers; products = (await api('/api/admin/products')).products.filter((p) => p.active); } catch (e) { panel.replaceChildren(el('div', { class: 'empty', text: e.message })); return; }
   panel.replaceChildren();
-  const custSel = el('select'); custSel.append(el('option', { value: '', text: '— اختر العميل —' })); customers.forEach((c) => custSel.append(el('option', { value: c.id, text: `${c.name} (${c.phone || c.email})` })));
+  const custName = el('input', { placeholder: 'اكتب اسم العميل' });
+  const custSel = el('select'); custSel.append(el('option', { value: '', text: '— أو اختر عميل مسجّل —' })); customers.forEach((c) => custSel.append(el('option', { value: c.id, text: `${c.name} (${c.phone || c.email})` })));
+  custSel.addEventListener('change', () => { if (custSel.value) custName.value = ''; });
   const prodSel = el('select'); prodSel.append(el('option', { value: '', text: '— أضف منتج —' })); products.forEach((p) => prodSel.append(el('option', { value: p.id, text: `${p.name} — ${money(p.price)}` })));
   prodSel.addEventListener('change', () => { const p = products.find((x) => x.id === Number(prodSel.value)); if (p) { const ex = builder.items.find((i) => i.product_id === p.id); if (ex) ex.qty++; else builder.items.push({ product_id: p.id, name: p.name, price: p.price, qty: 1 }); prodSel.value = ''; drawItems(); } });
   const itemsWrap = el('div');
@@ -374,7 +376,8 @@ async function renderOrderBuilder() {
   drawItems();
   panel.append(
     el('div', { class: 'auth-card', style: 'max-width:640px' },
-      el('label', {}, 'العميل', custSel),
+      el('label', {}, 'اسم العميل', custName),
+      el('label', { style: 'margin-top:8px' }, 'عميل مسجّل (اختياري)', custSel),
       el('label', { style: 'margin-top:12px' }, 'إضافة منتجات', prodSel),
       itemsWrap, totalBox,
       el('label', { style: 'margin-top:8px' }, 'موبايل المستلم', phone),
@@ -382,10 +385,10 @@ async function renderOrderBuilder() {
       el('label', {}, 'عنوان التوصيل', addr),
       el('label', {}, 'نوع الدفع', paySel),
       el('button', { class: 'btn primary block', style: 'margin-top:14px', text: 'إنشاء الطلب', onclick: async () => {
-        if (!custSel.value) return toast('اختر العميل', 'err');
+        if (!custSel.value && !custName.value.trim()) return toast('اكتب اسم العميل أو اختر عميل مسجّل', 'err');
         if (!builder.items.length) return toast('أضف منتجات', 'err');
         if (!addr.value.trim()) return toast('عنوان التوصيل مطلوب', 'err');
-        try { const { order } = await api('/api/admin/orders', { method: 'POST', body: { customer_id: Number(custSel.value), items: builder.items.map((i) => ({ product_id: i.product_id, qty: i.qty })), recipient_phone: phone.value, city: city.value, address: addr.value, payment_type: paySel.value } }); toast('تم إنشاء الطلب: ' + order.code, 'ok'); builder.items = []; renderOrderBuilder(); loadStats(); loadAdminOrders(); } catch (e) { toast(e.message, 'err'); }
+        try { const { order } = await api('/api/admin/orders', { method: 'POST', body: { customer_id: custSel.value ? Number(custSel.value) : undefined, customer_name: custName.value, customer_phone: phone.value, items: builder.items.map((i) => ({ product_id: i.product_id, qty: i.qty })), recipient_phone: phone.value, city: city.value, address: addr.value, payment_type: paySel.value } }); toast('تم إنشاء الطلب: ' + order.code, 'ok'); builder.items = []; renderOrderBuilder(); loadStats(); loadAdminOrders(); } catch (e) { toast(e.message, 'err'); }
       } }),
     ),
   );
