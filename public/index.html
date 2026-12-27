@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>شحن إكسبريس</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="appbar">
+    <div class="brand" id="brand">🚚 <span id="appName">شحن إكسبريس</span></div>
+    <div class="userbox" id="userbox"></div>
+  </header>
+
+  <main id="main">
+
+    <!-- ============ شاشة الدخول / التتبّع ============ -->
+    <section class="view" id="view-auth">
+      <div class="hero">
+        <h1>تتبّع شحنتك في ثانية</h1>
+        <p>اكتب كود الشحنة وتابع حالتها لحظة بلحظة.</p>
+        <div class="track-box">
+          <input id="trackCode" type="text" inputmode="text" placeholder="مثال: SX123456" />
+          <button class="btn primary" id="trackBtn">تتبّع</button>
+        </div>
+        <div id="trackResult" class="track-result"></div>
+      </div>
+
+      <div class="auth-card">
+        <div class="tabs">
+          <button class="tab active" data-tab="login">تسجيل الدخول</button>
+          <button class="tab" data-tab="register">حساب جديد</button>
+        </div>
+
+        <form id="loginForm" class="auth-form">
+          <label>الإيميل
+            <input name="email" type="email" required placeholder="you@example.com" />
+          </label>
+          <label>كلمة السر
+            <input name="password" type="password" required placeholder="••••••" />
+          </label>
+          <button class="btn primary block" type="submit">دخول</button>
+          <p class="hint">الأدمن بيدخل من نفس المكان بحسابه.</p>
+        </form>
+
+        <form id="registerForm" class="auth-form" hidden>
+          <label>الاسم
+            <input name="name" type="text" required placeholder="اسمك" />
+          </label>
+          <label>الموبايل
+            <input name="phone" type="tel" placeholder="01xxxxxxxxx" />
+          </label>
+          <label>الإيميل
+            <input name="email" type="email" required placeholder="you@example.com" />
+          </label>
+          <label>كلمة السر
+            <input name="password" type="password" required placeholder="6 حروف على الأقل" />
+          </label>
+          <button class="btn primary block" type="submit">إنشاء الحساب</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ============ شاشة العميل ============ -->
+    <section class="view" id="view-customer" hidden>
+      <div class="toolbar">
+        <h2>طلباتي</h2>
+        <button class="btn primary" id="newOrderBtn">+ طلب شحن جديد</button>
+      </div>
+      <div id="customerOrders" class="cards"></div>
+    </section>
+
+    <!-- ============ شاشة الأدمن ============ -->
+    <section class="view" id="view-admin" hidden>
+      <div id="adminStats" class="stats"></div>
+
+      <div class="subtabs">
+        <button class="subtab active" data-panel="orders">الطلبات</button>
+        <button class="subtab" data-panel="customers">العملاء</button>
+      </div>
+
+      <div id="panel-orders">
+        <div class="filters">
+          <select id="adminStatus"><option value="">كل الحالات</option></select>
+          <input id="adminSearch" type="search" placeholder="بحث بالكود / الاسم / الموبايل" />
+          <button class="btn" id="adminRefresh">تحديث</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>الكود</th><th>العميل</th><th>المستلم</th><th>المدينة</th>
+                <th>COD</th><th>الحالة</th><th>شركة الشحن</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="adminOrdersBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="panel-customers" hidden>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>الاسم</th><th>الموبايل</th><th>الإيميل</th><th>عدد الطلبات</th><th>تاريخ التسجيل</th></tr>
+            </thead>
+            <tbody id="adminCustomersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ مودال: طلب جديد ============ -->
+  <div class="modal" id="modal-neworder">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>طلب شحن جديد</h3>
+        <button class="icon-btn" data-close>✕</button>
+      </div>
+      <form id="newOrderForm" class="modal-body grid2">
+        <label>اسم المستلم*<input name="recipient_name" required /></label>
+        <label>موبايل المستلم*<input name="recipient_phone" required /></label>
+        <label>المدينة<input name="city" /></label>
+        <label>الوزن (كجم)<input name="weight" type="number" step="0.1" min="0" /></label>
+        <label class="col2">عنوان الاستلام (من)*<input name="pickup_address" required /></label>
+        <label class="col2">عنوان التسليم (إلى)*<input name="dropoff_address" required /></label>
+        <label class="col2">وصف الطرد<input name="package_desc" placeholder="مثال: ملابس، إلكترونيات" /></label>
+        <label>نوع الدفع
+          <select name="payment_type" id="paymentType"></select>
+        </label>
+        <label>مبلغ التحصيل (COD)<input name="cod_amount" type="number" step="0.01" min="0" value="0" /></label>
+        <label class="col2">ملاحظات<textarea name="notes" rows="2"></textarea></label>
+        <div class="col2 modal-actions">
+          <button type="button" class="btn" data-close>إلغاء</button>
+          <button type="submit" class="btn primary">إنشاء الطلب</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============ مودال: تفاصيل الطلب ============ -->
+  <div class="modal" id="modal-order">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="orderModalTitle">تفاصيل الطلب</h3>
+        <button class="icon-btn" data-close>✕</button>
+      </div>
+      <div class="modal-body" id="orderModalBody"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>

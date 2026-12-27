@@ -1,0 +1,18 @@
+{
+  "name": "shahn-express",
+  "version": "0.1.0",
+  "private": true,
+  "description": "تطبيق تسجيل طلبات العملاء والشحن مع طبقة ربط جاهزة لشركة الشحن (شبيه 2GO Express)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "express": "^4.21.2"
+  }
+}

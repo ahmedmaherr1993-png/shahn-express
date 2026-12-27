@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: shahn-express
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      # سر التوقيع — Render بيولّده تلقائيًا
+      - key: APP_SECRET
+        generateValue: true
+      # بيانات قاعدة Turso — هتدخلها في لوحة Render
+      - key: DB_URL
+        sync: false
+      - key: DB_AUTH_TOKEN
+        sync: false
+      # حساب الأدمن
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

@@ -1,0 +1,148 @@
+import express from 'express';
+import { get, all, run, now } from '../db.js';
+import { ah } from '../util.js';
+import { authenticate, requireAdmin } from '../auth.js';
+import { addEvent, getEvents } from '../orders.service.js';
+import { STATUS_KEYS, STATUS_LABELS } from '../constants.js';
+import { getShippingProvider } from '../shipping/index.js';
+
+export const adminRouter = express.Router();
+adminRouter.use(authenticate, requireAdmin);
+
+const ORDER_WITH_CUSTOMER = `
+  SELECT o.*, u.name AS customer_name, u.phone AS customer_phone, u.email AS customer_email
+  FROM orders o JOIN users u ON u.id = o.customer_id
+  WHERE o.id = ?`;
+
+function fullOrder(id) {
+  return get(ORDER_WITH_CUSTOMER, [id]);
+}
+
+// ====== إحصائيات ======
+adminRouter.get('/stats', ah(async (req, res) => {
+  const byStatus = {};
+  for (const k of STATUS_KEYS) byStatus[k] = 0;
+  for (const row of await all('SELECT status, COUNT(*) AS c FROM orders GROUP BY status')) {
+    byStatus[row.status] = Number(row.c);
+  }
+  const total = Number((await get('SELECT COUNT(*) AS c FROM orders')).c);
+  const customers = Number((await get("SELECT COUNT(*) AS c FROM users WHERE role = 'customer'")).c);
+  const codPending = Number((await get(
+    "SELECT COALESCE(SUM(cod_amount),0) AS s FROM orders WHERE payment_type='cod' AND status NOT IN ('delivered','cancelled','returned')",
+  )).s);
+  res.json({ total, customers, cod_pending: codPending, by_status: byStatus });
+}));
+
+// ====== كل الطلبات (فلترة وبحث) ======
+adminRouter.get('/orders', ah(async (req, res) => {
+  const { status, q } = req.query;
+  const clauses = [];
+  const params = [];
+  if (status && STATUS_KEYS.includes(status)) {
+    clauses.push('o.status = ?');
+    params.push(status);
+  }
+  if (q && String(q).trim()) {
+    const like = `%${String(q).trim()}%`;
+    clauses.push('(o.code LIKE ? OR o.recipient_name LIKE ? OR o.recipient_phone LIKE ? OR u.name LIKE ?)');
+    params.push(like, like, like, like);
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const orders = await all(
+    `SELECT o.*, u.name AS customer_name, u.phone AS customer_phone
+     FROM orders o JOIN users u ON u.id = o.customer_id
+     ${where} ORDER BY o.id DESC LIMIT 500`,
+    params,
+  );
+  res.json({ orders });
+}));
+
+// ====== تفاصيل طلب ======
+adminRouter.get('/orders/:id', ah(async (req, res) => {
+  const order = await fullOrder(Number(req.params.id));
+  if (!order) return res.status(404).json({ error: 'الطلب غير موجود' });
+  res.json({ order: { ...order, events: await getEvents(order.id) } });
+}));
+
+// ====== تحديث الحالة ======
+adminRouter.patch('/orders/:id/status', ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const order = await get('SELECT * FROM orders WHERE id = ?', [id]);
+  if (!order) return res.status(404).json({ error: 'الطلب غير موجود' });
+  const status = req.body.status;
+  if (!STATUS_KEYS.includes(status))
+    return res.status(400).json({ error: 'حالة غير صحيحة' });
+  const note = (req.body.note || '').trim() || null;
+  await run('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?', [status, now(), id]);
+  await addEvent(id, status, note || `تم تغيير الحالة إلى: ${STATUS_LABELS[status]}`);
+  res.json({ order: { ...(await fullOrder(id)), events: await getEvents(id) } });
+}));
+
+// ====== تعديل المندوب / ملاحظات ======
+adminRouter.patch('/orders/:id', ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const order = await get('SELECT * FROM orders WHERE id = ?', [id]);
+  if (!order) return res.status(404).json({ error: 'الطلب غير موجود' });
+  const courier = req.body.courier !== undefined ? (req.body.courier || '').trim() || null : order.courier;
+  const notes = req.body.notes !== undefined ? (req.body.notes || '').trim() || null : order.notes;
+  await run('UPDATE orders SET courier = ?, notes = ?, updated_at = ? WHERE id = ?', [courier, notes, now(), id]);
+  res.json({ order: { ...(await fullOrder(id)), events: await getEvents(id) } });
+}));
+
+// ====== إرسال الطلب لشركة الشحن ======
+adminRouter.post('/orders/:id/ship', ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const order = await get('SELECT * FROM orders WHERE id = ?', [id]);
+  if (!order) return res.status(404).json({ error: 'الطلب غير موجود' });
+  if (order.carrier_ref)
+    return res.status(409).json({ error: 'الطلب متسجّل بالشحن قبل كده' });
+
+  const provider = getShippingProvider();
+  try {
+    const result = await provider.createShipment(order);
+    const status = STATUS_KEYS.includes(result.status) ? result.status : 'registered';
+    await run(
+      'UPDATE orders SET carrier_ref = ?, carrier_name = ?, status = ?, updated_at = ? WHERE id = ?',
+      [result.carrierRef, result.carrierName || provider.label, status, now(), id],
+    );
+    await addEvent(id, status, `تم التسجيل في الشحن (${provider.label}) — رقم الشحنة: ${result.carrierRef}`);
+    res.json({ order: { ...(await fullOrder(id)), events: await getEvents(id) } });
+  } catch (err) {
+    res.status(502).json({ error: err.message || 'فشل الاتصال بشركة الشحن' });
+  }
+}));
+
+// ====== تحديث الحالة من شركة الشحن (للوضع المربوط بالـAPI) ======
+adminRouter.post('/orders/:id/refresh', ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const order = await get('SELECT * FROM orders WHERE id = ?', [id]);
+  if (!order) return res.status(404).json({ error: 'الطلب غير موجود' });
+  if (!order.carrier_ref)
+    return res.status(400).json({ error: 'الطلب لسه متبعتش لشركة الشحن' });
+  const provider = getShippingProvider();
+  try {
+    const result = await provider.getStatus(order.carrier_ref);
+    if (!result || !result.status) {
+      return res.json({ order: { ...(await fullOrder(id)), events: await getEvents(id) }, note: 'مفيش تحديث جديد' });
+    }
+    if (result.status !== order.status) {
+      await run('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?', [result.status, now(), id]);
+      await addEvent(id, result.status, 'تحديث تلقائي من شركة الشحن');
+    }
+    res.json({ order: { ...(await fullOrder(id)), events: await getEvents(id) } });
+  } catch (err) {
+    res.status(502).json({ error: err.message || 'فشل الاتصال بشركة الشحن' });
+  }
+}));
+
+// ====== العملاء ======
+adminRouter.get('/customers', ah(async (req, res) => {
+  const customers = await all(
+    `SELECT u.id, u.name, u.phone, u.email, u.created_at,
+            COUNT(o.id) AS orders_count
+     FROM users u LEFT JOIN orders o ON o.customer_id = u.id
+     WHERE u.role = 'customer'
+     GROUP BY u.id ORDER BY u.id DESC`,
+  );
+  res.json({ customers: customers.map((c) => ({ ...c, orders_count: Number(c.orders_count) })) });
+}));
