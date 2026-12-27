@@ -5,7 +5,7 @@
   "description": "تطبيق تسجيل طلبات العملاء والشحن مع طبقة ربط جاهزة لشركة الشحن (شبيه 2GO Express)",
   "type": "module",
   "engines": {
-    "node": ">=22.9.0"
+    "node": "22.x"
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
