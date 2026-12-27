@@ -3,7 +3,7 @@ services:
     name: shahn-express
     runtime: node
     plan: free
-    region: frankfurt
+    region: virginia
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /healthz
