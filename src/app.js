@@ -7,6 +7,7 @@ import { shippingInfo } from './shipping/index.js';
 import { authRouter } from './routes/auth.routes.js';
 import { ordersRouter, trackRouter } from './routes/orders.routes.js';
 import { adminRouter } from './routes/admin.routes.js';
+import { productsRouter } from './routes/products.routes.js';
 
 // تجهيز حساب الأدمن أول مرة (idempotent)
 export async function seedAdmin() {
@@ -32,7 +33,8 @@ export function createApp() {
 
   app.get('/api/config', (req, res) => {
     res.json({
-      app_name: 'شحن إكسبريس',
+      app_name: 'AT PRO NUTRITION',
+      currency: 'ج',
       statuses: STATUSES,
       payment_types: PAYMENT_TYPES,
       shipping: shippingInfo(),
@@ -40,6 +42,7 @@ export function createApp() {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/products', productsRouter);
   app.use('/api/orders', ordersRouter);
   app.use('/api/track', trackRouter);
   app.use('/api/admin', adminRouter);

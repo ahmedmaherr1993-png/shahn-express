@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import { dataDir } from './config.js';
+import path from 'node:path';
+import { dataDir, rootDir } from './config.js';
 
 // محليًا: ملف SQLite في مجلد data. في الإنتاج: قاعدة Turso عبر متغيرات البيئة.
 const url = process.env.DB_URL || 'file:./data/app.db';
@@ -74,9 +75,31 @@ const SCHEMA = [
     created_at TEXT NOT NULL,
     FOREIGN KEY (order_id) REFERENCES orders(id)
   )`,
+  `CREATE TABLE IF NOT EXISTS products (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug       TEXT UNIQUE,
+    name       TEXT NOT NULL,
+    image      TEXT,
+    category   TEXT,
+    price      REAL NOT NULL DEFAULT 0,
+    old_price  REAL,
+    active     INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS order_items (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id   INTEGER NOT NULL,
+    product_id INTEGER,
+    name       TEXT NOT NULL,
+    price      REAL NOT NULL DEFAULT 0,
+    qty        INTEGER NOT NULL DEFAULT 1,
+    FOREIGN KEY (order_id) REFERENCES orders(id)
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id)`,
   `CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status)`,
   `CREATE INDEX IF NOT EXISTS idx_events_order ON order_events(order_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_products_category ON products(category)`,
+  `CREATE INDEX IF NOT EXISTS idx_items_order ON order_items(order_id)`,
 ];
 
 export async function initDb() {
@@ -84,4 +107,32 @@ export async function initDb() {
   for (const stmt of SCHEMA) {
     await client.execute(stmt);
   }
+}
+
+// تعبئة المنتجات من ملف الـseed أول مرة فقط (لو الجدول فاضي)
+export async function seedProducts() {
+  const count = Number((await get('SELECT COUNT(*) AS c FROM products')).c);
+  if (count > 0) return;
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(path.join(rootDir, 'src', 'products-seed.json'), 'utf8'));
+  } catch {
+    return; // لا يوجد ملف seed
+  }
+  const ts = now();
+  for (const [category, items] of Object.entries(data)) {
+    for (const it of items) {
+      const prices = Array.isArray(it.prices) ? it.prices : [];
+      const price = prices.length ? prices[prices.length - 1] : 0;
+      const old_price = prices.length > 1 ? prices[0] : null;
+      try {
+        await run(
+          `INSERT INTO products (slug, name, image, category, price, old_price, active, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
+          [it.slug || null, it.name, it.image || null, category, price, old_price, ts],
+        );
+      } catch { /* تجاهل المكرر */ }
+    }
+  }
+  console.log('✅ تم تعبئة المنتجات');
 }
