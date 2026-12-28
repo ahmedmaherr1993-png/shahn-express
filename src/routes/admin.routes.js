@@ -3,6 +3,7 @@ import { get, all, run, lastId, now } from '../db.js';
 import { ah } from '../util.js';
 import { authenticate, requireAdmin } from '../auth.js';
 import { addEvent, getEvents, createShipment, merchantBalance } from '../orders.service.js';
+import { buildMerchantStatement } from '../statement.js';
 import { STATUS_KEYS, STATUS_LABELS } from '../constants.js';
 import { getShippingProvider } from '../shipping/index.js';
 
@@ -122,6 +123,14 @@ adminRouter.get('/merchants/:id/balance', ah(async (req, res) => {
   if (!m) return res.status(404).json({ error: 'التاجر غير موجود' });
   const transfers = await all('SELECT amount, note, created_at FROM merchant_transfers WHERE merchant_id = ? ORDER BY id DESC', [id]);
   res.json({ merchant: m, balance: await merchantBalance(id), transfers });
+}));
+
+// كشف حساب التاجر (Excel) — الإدارة تنزّله وتبعته للتاجر
+adminRouter.get('/merchants/:id/statement', ah(async (req, res) => {
+  const { buffer, filename } = await buildMerchantStatement(Number(req.params.id));
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(Buffer.from(buffer));
 }));
 
 // تسجيل تحويل فلوس لتاجر

@@ -3,7 +3,14 @@ import { get, all } from '../db.js';
 import { ah } from '../util.js';
 import { authenticate } from '../auth.js';
 import { createShipment, getEvents, merchantBalance } from '../orders.service.js';
+import { buildMerchantStatement } from '../statement.js';
 import { STATUS_LABELS } from '../constants.js';
+
+function sendXlsx(res, filename, buffer) {
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(Buffer.from(buffer));
+}
 
 export const ordersRouter = express.Router();
 export const trackRouter = express.Router();
@@ -39,6 +46,12 @@ ordersRouter.get('/', authenticate, ah(async (req, res) => {
 // ملخّص فلوسي
 ordersRouter.get('/balance', authenticate, ah(async (req, res) => {
   res.json({ balance: await merchantBalance(req.user.id) });
+}));
+
+// كشف حسابي (Excel)
+ordersRouter.get('/statement', authenticate, ah(async (req, res) => {
+  const { buffer, filename } = await buildMerchantStatement(req.user.id);
+  sendXlsx(res, filename, buffer);
 }));
 
 // تفاصيل شحنة من شحناتي

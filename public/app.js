@@ -28,6 +28,19 @@ async function api(path, { method = 'GET', body, auth = true } = {}) {
 }
 let toastTimer;
 function toast(msg, type = '') { const t = $('#toast'); t.textContent = msg; t.className = 'toast show ' + type; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = 'toast'; }, 3000); }
+async function downloadFile(path, filename) {
+  try {
+    const token = localStorage.getItem(TOKEN_KEY);
+    const res = await fetch(path, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    if (!res.ok) { let m = 'تعذّر تحميل الملف'; try { m = (await res.json()).error || m; } catch {} throw new Error(m); }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = el('a', { href: url, download: filename });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('تم تحميل الملف ✅', 'ok');
+  } catch (err) { toast(err.message, 'err'); }
+}
 const cur = () => (state.config?.currency || 'ج');
 function money(n) { return (Number(n) || 0).toLocaleString('ar-EG') + ' ' + cur(); }
 function statusLabel(k) { const s = (state.config?.statuses || []).find((x) => x.key === k); return s ? s.label : k; }
@@ -187,7 +200,9 @@ function renderNewShipment() {
 }
 async function loadMoney() {
   const panel = $('#mpanel-money'); panel.replaceChildren(el('div', { class: 'empty', text: 'جاري التحميل…' }));
-  try { const { balance: b } = await api('/api/orders/balance'); panel.replaceChildren(balanceView(b)); }
+  try { const { balance: b } = await api('/api/orders/balance');
+    panel.replaceChildren(balanceView(b), el('button', { class: 'btn primary', style: 'margin-top:14px', text: '⬇ تحميل كشف حسابي (Excel)', onclick: () => downloadFile('/api/orders/statement', 'كشف-حساب-VOLTR.xlsx') }));
+  }
   catch (err) { panel.replaceChildren(el('div', { class: 'empty', text: err.message })); }
 }
 function balanceView(b) {
@@ -285,6 +300,7 @@ async function openSettle(m) {
   try { const { balance: b, transfers } = await api('/api/admin/merchants/' + m.id + '/balance');
     $('#settleTitle').textContent = 'تسوية: ' + (m.brand_name || m.name);
     const body = $('#settleBody'); body.replaceChildren(balanceView(b));
+    body.append(el('button', { class: 'btn primary', style: 'margin-top:12px', text: '⬇ تحميل كشف الحساب وإرساله للتاجر (Excel)', onclick: () => downloadFile('/api/admin/merchants/' + m.id + '/statement', 'كشف-' + ((m.brand_name || m.name) || m.id) + '.xlsx') }));
     const amt = el('input', { type: 'number', min: '1', placeholder: 'مبلغ التحويل' });
     const note = el('input', { placeholder: 'ملاحظة (اختياري)' });
     body.append(el('h4', { text: 'تسجيل تحويل' }), el('div', { class: 'admin-actions' }, el('div', { class: 'line' }, amt, note, el('button', { class: 'btn primary sm', text: 'حفظ التحويل', onclick: async () => { try { await api('/api/admin/merchants/' + m.id + '/transfer', { method: 'POST', body: { amount: amt.value, note: note.value } }); toast('تم التحويل', 'ok'); openSettle(m); loadMerchants(); } catch (e) { toast(e.message, 'err'); } } }))));
