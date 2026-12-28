@@ -335,7 +335,7 @@ async function boot() {
   try { state.config = await api('/api/config', { auth: false }); } catch { state.config = { statuses: [], shipment_types: [], governorates: [], currency: 'ج', shipping: { label: 'يدوي' }, default_shipping_fee: 100 }; }
   const sSel = $('#adminStatus'); (state.config.statuses || []).forEach((s) => sSel.append(el('option', { value: s.key, text: s.label })));
   const rg = $('#regGov'); (state.config.governorates || []).forEach((g) => rg.append(el('option', { value: g, text: g })));
-  const wa = $('#waFab'); if (wa) wa.href = 'https://wa.me/201000000000';
+  const wa = $('#waFab'); if (wa) wa.href = 'https://wa.me/201503007477?text=' + encodeURIComponent('مرحبًا VOLTR، محتاج مساعدة');
   wireAuth(); wireTrack(); wireMerchant(); wireAdmin();
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) { try { state.user = (await api('/api/auth/me')).user; } catch { localStorage.removeItem(TOKEN_KEY); } }
