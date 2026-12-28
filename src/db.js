@@ -104,12 +104,44 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS idx_events_order ON order_events(order_id)`,
   `CREATE INDEX IF NOT EXISTS idx_products_category ON products(category)`,
   `CREATE INDEX IF NOT EXISTS idx_items_order ON order_items(order_id)`,
+  `CREATE TABLE IF NOT EXISTS governorate_pricing (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    governorate TEXT UNIQUE,
+    fee REAL NOT NULL DEFAULT 100,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS merchant_transfers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    merchant_id INTEGER NOT NULL,
+    amount REAL NOT NULL DEFAULT 0,
+    note TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_transfers_merchant ON merchant_transfers(merchant_id)`,
+];
+
+// ترحيلات: تضيف أعمدة جديدة للجداول الموجودة (تتجاهل لو العمود موجود)
+const MIGRATIONS = [
+  "ALTER TABLE users ADD COLUMN brand_name TEXT",
+  "ALTER TABLE users ADD COLUMN governorate TEXT",
+  "ALTER TABLE users ADD COLUMN shipment_nature TEXT",
+  "ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1",
+  "ALTER TABLE users ADD COLUMN agreed_terms INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE orders ADD COLUMN type TEXT NOT NULL DEFAULT 'collect_deliver'",
+  "ALTER TABLE orders ADD COLUMN order_value REAL NOT NULL DEFAULT 0",
+  "ALTER TABLE orders ADD COLUMN replacement_value REAL NOT NULL DEFAULT 0",
+  "ALTER TABLE orders ADD COLUMN shipping_fee REAL NOT NULL DEFAULT 100",
+  "ALTER TABLE orders ADD COLUMN collected_amount REAL NOT NULL DEFAULT 0",
+  "ALTER TABLE orders ADD COLUMN governorate TEXT",
 ];
 
 export async function initDb() {
   try { await client.execute('PRAGMA foreign_keys = ON'); } catch { /* remote may ignore */ }
   for (const stmt of SCHEMA) {
     await client.execute(stmt);
+  }
+  for (const stmt of MIGRATIONS) {
+    try { await client.execute(stmt); } catch { /* العمود موجود بالفعل */ }
   }
 }
 

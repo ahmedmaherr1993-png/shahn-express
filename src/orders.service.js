@@ -1,88 +1,88 @@
 import crypto from 'node:crypto';
 import { get, all, run, lastId, now } from './db.js';
-import { PAYMENT_KEYS } from './constants.js';
+import { SHIPMENT_TYPE_KEYS, DEFAULT_SHIPPING_FEE, computeCollected } from './constants.js';
 
 const existsCode = 'SELECT 1 AS x FROM orders WHERE code = ?';
 
-// كود تتبّع فريد وسهل القراءة: SX + 6 أرقام
 export async function genCode() {
   for (let i = 0; i < 20; i++) {
     const n = crypto.randomInt(100000, 999999);
-    const code = `SX${n}`;
+    const code = `VL${n}`;
     if (!(await get(existsCode, [code]))) return code;
   }
-  return `SX${Date.now().toString().slice(-8)}`;
+  return `VL${Date.now().toString().slice(-8)}`;
 }
 
 export async function addEvent(orderId, status, note = null) {
-  await run(
-    'INSERT INTO order_events (order_id, status, note, created_at) VALUES (?, ?, ?, ?)',
-    [orderId, status, note, now()],
-  );
+  await run('INSERT INTO order_events (order_id, status, note, created_at) VALUES (?, ?, ?, ?)', [orderId, status, note, now()]);
 }
-
 export async function getEvents(orderId) {
-  return all(
-    'SELECT status, note, created_at FROM order_events WHERE order_id = ? ORDER BY id ASC',
-    [orderId],
-  );
+  return all('SELECT status, note, created_at FROM order_events WHERE order_id = ? ORDER BY id ASC', [orderId]);
 }
 
-export async function getItems(orderId) {
-  return all(
-    'SELECT product_id, name, price, qty FROM order_items WHERE order_id = ? ORDER BY id ASC',
-    [orderId],
-  );
+// رسوم الشحن لمحافظة (من جدول التسعير، وإلا الافتراضي)
+export async function govFee(governorate) {
+  if (!governorate) return DEFAULT_SHIPPING_FEE;
+  const r = await get('SELECT fee FROM governorate_pricing WHERE governorate = ?', [governorate]);
+  return r ? Number(r.fee) : DEFAULT_SHIPPING_FEE;
 }
 
-// إنشاء طلب بالمنتجات (يستخدمه العميل والأدمن)
-export async function createOrder({
-  customerId, items, recipient_name, recipient_phone, city, address, payment_type, notes,
+// إنشاء شحنة (يستخدمه التاجر والإدارة)
+export async function createShipment({
+  merchantId, type, recipient_name, recipient_phone, governorate, address,
+  order_value, replacement_value, notes,
 }) {
-  const clean = (items || []).filter((i) => i && i.product_id && Number(i.qty) > 0);
-  if (!clean.length) {
-    const e = new Error('لازم تختار منتج واحد على الأقل'); e.status = 400; throw e;
-  }
-  const ids = [...new Set(clean.map((i) => Number(i.product_id)))];
-  const ph = ids.map(() => '?').join(',');
-  const prods = await all(`SELECT id, name, price FROM products WHERE id IN (${ph}) AND active = 1`, ids);
-  const byId = Object.fromEntries(prods.map((p) => [p.id, p]));
+  const t = SHIPMENT_TYPE_KEYS.includes(type) ? type : 'collect_deliver';
+  if (!recipient_phone || !String(recipient_phone).trim()) { const e = new Error('رقم موبايل المستلم مطلوب'); e.status = 400; throw e; }
+  if (!address || !String(address).trim()) { const e = new Error('عنوان المستلم مطلوب'); e.status = 400; throw e; }
 
-  let total = 0;
-  const lineItems = [];
-  for (const i of clean) {
-    const p = byId[Number(i.product_id)];
-    if (!p) continue;
-    const qty = Math.max(1, Math.min(Number(i.qty), 999));
-    total += p.price * qty;
-    lineItems.push({ product_id: p.id, name: p.name, price: p.price, qty });
-  }
-  if (!lineItems.length) {
-    const e = new Error('المنتجات المختارة غير متاحة'); e.status = 400; throw e;
-  }
-
-  const pay = PAYMENT_KEYS.includes(payment_type) ? payment_type : 'cod';
+  const shipping_fee = await govFee(governorate);
+  const ov = Number(order_value) || 0;
+  const rv = Number(replacement_value) || 0;
+  const collected = computeCollected(t, ov, rv, shipping_fee);
   const code = await genCode();
   const ts = now();
+
   const info = await run(
     `INSERT INTO orders
-       (code, customer_id, recipient_name, recipient_phone, city,
-        pickup_address, dropoff_address, package_desc, cod_amount, payment_type, notes,
+       (code, customer_id, recipient_name, recipient_phone, city, governorate,
+        pickup_address, dropoff_address, type, order_value, replacement_value,
+        shipping_fee, collected_amount, cod_amount, payment_type, notes,
         status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'cod', ?, 'new', ?, ?)`,
     [
-      code, customerId, recipient_name, recipient_phone, city || null,
-      'AT PRO NUTRITION', address,
-      `${lineItems.length} منتج`, pay === 'cod' ? total : 0, pay, notes || null, ts, ts,
+      code, merchantId, (recipient_name || '').trim(), String(recipient_phone).trim(),
+      governorate || null, governorate || null,
+      'VOLTR', String(address).trim(), t, ov, rv,
+      shipping_fee, collected, collected, (notes || '').trim() || null, ts, ts,
     ],
   );
-  const orderId = lastId(info);
-  for (const li of lineItems) {
-    await run(
-      'INSERT INTO order_items (order_id, product_id, name, price, qty) VALUES (?, ?, ?, ?, ?)',
-      [orderId, li.product_id, li.name, li.price, li.qty],
-    );
-  }
-  await addEvent(orderId, 'new', 'تم إنشاء الطلب');
-  return { orderId, total };
+  const id = lastId(info);
+  await addEvent(id, 'new', 'تم إنشاء الشحنة');
+  return { id, code, shipping_fee, collected };
+}
+
+// ملخّص فلوس التاجر (التسوية): المحصّل − الشحن − المرتجعات − المحوّل
+export async function merchantBalance(merchantId) {
+  const delivered = await get(
+    `SELECT COALESCE(SUM(collected_amount),0) AS collected, COALESCE(SUM(shipping_fee),0) AS shipping, COUNT(*) AS cnt
+     FROM orders WHERE customer_id = ? AND status = 'delivered'`, [merchantId]);
+  const returns = await get(
+    "SELECT COUNT(*) AS cnt FROM orders WHERE customer_id = ? AND status = 'returned'", [merchantId]);
+  const transferred = await get(
+    'SELECT COALESCE(SUM(amount),0) AS s FROM merchant_transfers WHERE merchant_id = ?', [merchantId]);
+  const RETURN_FEE = 90;
+  const collected = Number(delivered.collected);
+  const shipping = Number(delivered.shipping);
+  const returnCount = Number(returns.cnt);
+  const returnFees = returnCount * RETURN_FEE;
+  const transferredAmt = Number(transferred.s);
+  const net = collected - shipping - returnFees - transferredAmt;
+  return {
+    delivered_count: Number(delivered.cnt),
+    collected, shipping_total: shipping,
+    returns_count: returnCount, return_fees: returnFees,
+    transferred: transferredAmt,
+    net_balance: net,
+  };
 }

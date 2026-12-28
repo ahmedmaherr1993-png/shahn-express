@@ -21,3 +21,32 @@ export const PAYMENT_TYPES = [
   { key: 'prepaid', label: 'مدفوع مقدمًا' },
 ];
 export const PAYMENT_KEYS = PAYMENT_TYPES.map((p) => p.key);
+
+// أنواع الشحنات (VOLTR)
+export const SHIPMENT_TYPES = [
+  { key: 'collect_deliver', label: 'تسليم وتحصيل' },   // يُحصّل: قيمة الأوردر + الشحن
+  { key: 'deliver_only', label: 'تسليم فقط' },          // يُحصّل: الشحن فقط
+  { key: 'deliver_exchange', label: 'تسليم واستبدال' }, // يُحصّل: قيمة الاستبدال
+];
+export const SHIPMENT_TYPE_KEYS = SHIPMENT_TYPES.map((t) => t.key);
+export const SHIPMENT_TYPE_LABELS = Object.fromEntries(SHIPMENT_TYPES.map((t) => [t.key, t.label]));
+
+export const DEFAULT_SHIPPING_FEE = 100;
+export const RETURN_FEE = 90;
+
+// حساب المبلغ المُحصّل من المستلم حسب نوع الشحنة
+export function computeCollected(type, orderValue, replacementValue, shippingFee) {
+  const ov = Number(orderValue) || 0;
+  const rv = Number(replacementValue) || 0;
+  const sf = Number(shippingFee) || 0;
+  if (type === 'deliver_only') return sf;
+  if (type === 'deliver_exchange') return rv;
+  return ov + sf; // collect_deliver
+}
+
+export const GOVERNORATES = [
+  'القاهرة', 'الجيزة', 'الإسكندرية', 'القليوبية', 'الدقهلية', 'الشرقية', 'الغربية',
+  'المنوفية', 'البحيرة', 'كفر الشيخ', 'دمياط', 'بورسعيد', 'الإسماعيلية', 'السويس',
+  'شمال سيناء', 'جنوب سيناء', 'الفيوم', 'بني سويف', 'المنيا', 'أسيوط', 'سوهاج',
+  'قنا', 'الأقصر', 'أسوان', 'البحر الأحمر', 'الوادي الجديد', 'مطروح',
+];

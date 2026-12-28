@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>AT PRO NUTRITION</title>
+  <title>VOLTR Logistics</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="appbar">
-    <div class="brand" id="brand"><img class="brand-logo" src="logo.jpg" alt="AT PRO NUTRITION" /><span id="appName" hidden></span></div>
+    <div class="brand" id="brand"><img class="brand-logo" src="logo.png" alt="VOLTR Logistics" /><span id="appName" hidden></span></div>
     <div class="userbox" id="userbox"></div>
   </header>
 
@@ -16,10 +16,10 @@
     <!-- ============ دخول / تتبّع ============ -->
     <section class="view" id="view-auth">
       <div class="hero">
-        <h1>مكمّلاتك الأصلية من <b>AT PRO NUTRITION</b></h1>
-        <p>اطلب منتجاتك، أو تابع شحنتك بالكود.</p>
+        <h1>تتبّع شحنتك مع <b>VOLTR</b></h1>
+        <p>Power in every delivery — اكتب كود الشحنة وتابع حالتها.</p>
         <div class="track-box">
-          <input id="trackCode" type="text" placeholder="كود الشحنة مثال: SX123456" />
+          <input id="trackCode" type="text" placeholder="كود الشحنة مثال: VL123456" />
           <button class="btn primary" id="trackBtn">تتبّع</button>
         </div>
         <div id="trackResult" class="track-result"></div>
@@ -27,133 +27,102 @@
       <div class="auth-card">
         <div class="tabs">
           <button class="tab active" data-tab="login">تسجيل الدخول</button>
-          <button class="tab" data-tab="register">حساب جديد</button>
+          <button class="tab" data-tab="register">تسجيل تاجر جديد</button>
         </div>
         <form id="loginForm" class="auth-form">
-          <label>اسم الدخول / الإيميل<input name="email" type="text" required placeholder="admin أو إيميلك" /></label>
+          <label>اسم الدخول / الإيميل<input name="email" type="text" required placeholder="إيميلك" /></label>
           <label>كلمة السر<input name="password" type="password" required placeholder="••••••" /></label>
           <button class="btn primary block" type="submit">دخول</button>
         </form>
         <form id="registerForm" class="auth-form" hidden>
-          <label>الاسم<input name="name" type="text" required placeholder="اسمك" /></label>
-          <label>الموبايل<input name="phone" type="tel" placeholder="01xxxxxxxxx" /></label>
+          <label>الاسم ثلاثي<input name="name" type="text" required placeholder="الاسم بالكامل" /></label>
+          <label>الموبايل<input name="phone" type="tel" required placeholder="01xxxxxxxxx" /></label>
           <label>الإيميل<input name="email" type="email" required placeholder="you@example.com" /></label>
           <label>كلمة السر<input name="password" type="password" required placeholder="6 حروف على الأقل" /></label>
-          <button class="btn primary block" type="submit">إنشاء الحساب</button>
+          <label>اسم البراند<input name="brand_name" type="text" required placeholder="اسم متجرك/براندك" /></label>
+          <label>المحافظة / المكان<select name="governorate" id="regGov" required></select></label>
+          <label>طبيعة الشحنات<input name="shipment_nature" type="text" required placeholder="مثال: ملابس، إلكترونيات" /></label>
+          <label class="terms"><input name="agreed_terms" type="checkbox" /> <span>أوافق على <a href="#" id="showTerms" style="color:var(--brand2)">الشروط والأحكام</a></span></label>
+          <button class="btn primary block" type="submit">تسجيل</button>
         </form>
       </div>
     </section>
 
-    <!-- ============ العميل ============ -->
-    <section class="view" id="view-customer" hidden>
+    <!-- ============ التاجر ============ -->
+    <section class="view" id="view-merchant" hidden>
       <div class="subtabs">
-        <button class="subtab active" data-cpanel="shop">المتجر</button>
-        <button class="subtab" data-cpanel="orders">طلباتي</button>
+        <button class="subtab active" data-mpanel="shipments">شحناتي</button>
+        <button class="subtab" data-mpanel="new">+ شحنة جديدة</button>
+        <button class="subtab" data-mpanel="money">فلوسي</button>
       </div>
-      <div id="cpanel-shop">
-        <div class="chips" id="catChips"></div>
-        <div class="filters"><input id="shopSearch" type="search" placeholder="ابحث عن منتج…" /></div>
-        <div id="catalog" class="pgrid"></div>
-      </div>
-      <div id="cpanel-orders" hidden>
-        <div id="customerOrders" class="cards"></div>
-      </div>
-      <button class="cart-fab" id="cartFab" hidden>🛒 السلة <span class="count" id="cartCount">0</span></button>
+      <div id="mpanel-shipments"><div id="merchantShipments" class="cards"></div></div>
+      <div id="mpanel-new" hidden></div>
+      <div id="mpanel-money" hidden></div>
+      <a class="wa-fab" id="waFab" href="#" target="_blank" title="خدمة العملاء">💬</a>
     </section>
 
-    <!-- ============ الأدمن ============ -->
+    <!-- ============ الإدارة ============ -->
     <section class="view" id="view-admin" hidden>
       <div id="adminStats" class="stats"></div>
       <div class="subtabs">
-        <button class="subtab active" data-panel="orders">الطلبات</button>
-        <button class="subtab" data-panel="neworder">+ طلب لعميل</button>
-        <button class="subtab" data-panel="products">المنتجات</button>
-        <button class="subtab" data-panel="customers">العملاء</button>
+        <button class="subtab active" data-panel="orders">الشحنات</button>
+        <button class="subtab" data-panel="neworder">+ شحنة لتاجر</button>
+        <button class="subtab" data-panel="merchants">التجار</button>
+        <button class="subtab" data-panel="pricing">التسعير</button>
       </div>
-
       <div id="panel-orders">
         <div class="filters">
           <select id="adminStatus"><option value="">كل الحالات</option></select>
-          <input id="adminSearch" type="search" placeholder="بحث بالكود / الاسم / الموبايل" />
+          <input id="adminSearch" type="search" placeholder="بحث بالكود / المستلم / التاجر" />
           <button class="btn" id="adminRefresh">تحديث</button>
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>الكود</th><th>العميل</th><th>المستلم</th><th>المدينة</th><th>الإجمالي</th><th>الحالة</th><th>شركة الشحن</th><th></th></tr></thead>
+            <thead><tr><th>الكود</th><th>التاجر</th><th>المستلم</th><th>المحافظة</th><th>النوع</th><th>المحصّل</th><th>الحالة</th><th></th></tr></thead>
             <tbody id="adminOrdersBody"></tbody>
           </table>
         </div>
       </div>
-
       <div id="panel-neworder" hidden></div>
-
-      <div id="panel-products" hidden>
-        <div class="toolbar"><h2>المنتجات</h2><button class="btn primary" id="addProductBtn">+ منتج جديد</button></div>
+      <div id="panel-merchants" hidden>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th></th><th>الاسم</th><th>القسم</th><th>السعر</th><th>الحالة</th><th></th></tr></thead>
-            <tbody id="adminProductsBody"></tbody>
+            <thead><tr><th>الاسم</th><th>البراند</th><th>المحافظة</th><th>الشحنات</th><th>الحالة</th><th></th></tr></thead>
+            <tbody id="adminMerchantsBody"></tbody>
           </table>
         </div>
       </div>
-
-      <div id="panel-customers" hidden>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead><tr><th>الاسم</th><th>الموبايل</th><th>الإيميل</th><th>عدد الطلبات</th><th>التسجيل</th></tr></thead>
-            <tbody id="adminCustomersBody"></tbody>
-          </table>
-        </div>
-      </div>
+      <div id="panel-pricing" hidden></div>
     </section>
   </main>
 
-  <!-- مودال: السلة -->
-  <div class="modal" id="modal-cart">
-    <div class="modal-box">
-      <div class="modal-head"><h3>سلة المشتريات</h3><button class="icon-btn" data-close>✕</button></div>
-      <div class="modal-body" id="cartBody"></div>
-    </div>
-  </div>
-
-  <!-- مودال: إتمام الطلب -->
-  <div class="modal" id="modal-checkout">
-    <div class="modal-box">
-      <div class="modal-head"><h3>إتمام الطلب</h3><button class="icon-btn" data-close>✕</button></div>
-      <form class="modal-body grid2" id="checkoutForm">
-        <label>الاسم<input name="recipient_name" /></label>
-        <label>الموبايل*<input name="recipient_phone" required /></label>
-        <label>المدينة<input name="city" /></label>
-        <label>نوع الدفع<select name="payment_type" id="coPayment"></select></label>
-        <label class="col2">عنوان التوصيل*<input name="address" required /></label>
-        <label class="col2">ملاحظات<textarea name="notes" rows="2"></textarea></label>
-        <div class="col2" id="coSummary"></div>
-        <div class="col2 modal-actions"><button type="button" class="btn" data-close>رجوع</button><button type="submit" class="btn primary">تأكيد الطلب</button></div>
-      </form>
-    </div>
-  </div>
-
-  <!-- مودال: تفاصيل الطلب -->
+  <!-- مودال: تفاصيل الشحنة -->
   <div class="modal" id="modal-order">
     <div class="modal-box">
-      <div class="modal-head"><h3 id="orderModalTitle">تفاصيل الطلب</h3><button class="icon-btn" data-close>✕</button></div>
+      <div class="modal-head"><h3 id="orderModalTitle">تفاصيل الشحنة</h3><button class="icon-btn" data-close>✕</button></div>
       <div class="modal-body" id="orderModalBody"></div>
     </div>
   </div>
-
-  <!-- مودال: منتج (إضافة/تعديل) -->
-  <div class="modal" id="modal-product">
+  <!-- مودال: تسوية تاجر -->
+  <div class="modal" id="modal-settle">
     <div class="modal-box">
-      <div class="modal-head"><h3 id="productModalTitle">منتج جديد</h3><button class="icon-btn" data-close>✕</button></div>
-      <form class="modal-body grid2" id="productForm">
-        <input type="hidden" name="id" />
-        <label class="col2">الاسم*<input name="name" required /></label>
-        <label>القسم<input name="category" /></label>
-        <label>رابط الصورة<input name="image" /></label>
-        <label>السعر*<input name="price" type="number" step="0.01" min="0" required /></label>
-        <label>السعر قبل الخصم<input name="old_price" type="number" step="0.01" min="0" /></label>
-        <div class="col2 modal-actions"><button type="button" class="btn" data-close>إلغاء</button><button type="submit" class="btn primary">حفظ</button></div>
-      </form>
+      <div class="modal-head"><h3 id="settleTitle">تسوية التاجر</h3><button class="icon-btn" data-close>✕</button></div>
+      <div class="modal-body" id="settleBody"></div>
+    </div>
+  </div>
+  <!-- مودال: الشروط -->
+  <div class="modal" id="modal-terms">
+    <div class="modal-box">
+      <div class="modal-head"><h3>الشروط والأحكام</h3><button class="icon-btn" data-close>✕</button></div>
+      <div class="modal-body">
+        <ul style="line-height:1.9;color:var(--ink)">
+          <li>سعر الشحن الأساسي ١٠٠ جنيه (يختلف حسب المحافظة).</li>
+          <li>المرتجع عليه رسوم ٩٠ جنيه لكل شحنة.</li>
+          <li>التسوية: المبلغ المحصّل − الشحن − المرتجعات = المبلغ المحوّل للتاجر.</li>
+          <li>المندوب يتواصل مع المستلم فقط.</li>
+          <li>الإدارة تقدر توقف أي حساب يخالف الشروط.</li>
+        </ul>
+      </div>
     </div>
   </div>
 

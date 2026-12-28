@@ -81,10 +81,12 @@ export async function authenticate(req, res, next) {
     const payload = verifyToken(token);
     if (!payload) return res.status(401).json({ error: 'غير مصرّح — سجّل الدخول من فضلك' });
     const user = await get(
-      'SELECT id, role, name, phone, email, created_at FROM users WHERE id = ?',
+      `SELECT id, role, name, phone, email, brand_name, governorate, shipment_nature, is_active, created_at
+       FROM users WHERE id = ?`,
       [payload.uid],
     );
     if (!user) return res.status(401).json({ error: 'الحساب غير موجود' });
+    if (user.role !== 'admin' && user.is_active === 0) return res.status(403).json({ error: 'الحساب موقوف' });
     req.user = user;
     next();
   } catch (e) {
