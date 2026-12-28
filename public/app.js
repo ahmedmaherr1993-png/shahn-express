@@ -340,5 +340,6 @@ async function boot() {
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) { try { state.user = (await api('/api/auth/me')).user; } catch { localStorage.removeItem(TOKEN_KEY); } }
   routeByRole();
+  if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(() => {}); }
 }
 boot();
