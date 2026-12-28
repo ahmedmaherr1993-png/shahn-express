@@ -54,7 +54,8 @@ export function createApp() {
 
   app.use((err, req, res, next) => {
     console.error(err);
-    res.status(500).json({ error: 'حصل خطأ في السيرفر' });
+    const status = err && Number.isInteger(err.status) ? err.status : 500;
+    res.status(status).json({ error: (status !== 500 && err && err.message) ? err.message : 'حصل خطأ في السيرفر' });
   });
 
   return app;
