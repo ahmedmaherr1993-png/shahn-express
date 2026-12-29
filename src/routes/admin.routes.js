@@ -65,6 +65,13 @@ adminRouter.patch('/orders/:id/status', ah(async (req, res) => {
   if (!order) return res.status(404).json({ error: 'الشحنة غير موجودة' });
   const status = req.body.status;
   if (!STATUS_KEYS.includes(status)) return res.status(400).json({ error: 'حالة غير صحيحة' });
+  // لو بنلغي شحنة متبعوتة لشركة الشحن، نلغيها عندهم الأول
+  if (status === 'cancelled' && order.carrier_ref) {
+    const provider = getShippingProvider();
+    if (provider.cancel) {
+      try { await provider.cancel(order); } catch (e) { return res.status(502).json({ error: 'تعذّر الإلغاء عند شركة الشحن: ' + e.message }); }
+    }
+  }
   const note = (req.body.note || '').trim() || null;
   await run('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?', [status, now(), id]);
   await addEvent(id, status, note || `تم تغيير الحالة إلى: ${STATUS_LABELS[status]}`);

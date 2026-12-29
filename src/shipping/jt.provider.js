@@ -114,6 +114,23 @@ export const jtProvider = {
     };
   },
 
+  /** إلغاء شحنة عند J&T (orderType=1 لتجنّب باج داخلي عندهم مع 2) */
+  async cancel(order) {
+    if (!this.configured) throw new Error('إعدادات J&T ناقصة');
+    const biz = {
+      txlogisticId: order.code,
+      orderType: 1,
+      reason: 'ألغاها التاجر/الإدارة',
+      customerCode: jt.customerCode,
+      digest: businessDigest(),
+    };
+    const { data } = await postJT('/api/order/cancelOrder', biz);
+    if (String(data.code) !== '1') {
+      throw new Error(`J&T رفضت الإلغاء: ${data.msg || 'خطأ'} (${data.code || '؟'})`);
+    }
+    return { ok: true, raw: data.data };
+  },
+
   /** تتبّع شحنة عبر رقم البوليصة */
   async getStatus(carrierRef) {
     if (!this.configured || !carrierRef) return null;
