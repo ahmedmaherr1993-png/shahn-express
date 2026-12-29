@@ -1,5 +1,5 @@
 // VOLTR service worker — network-first عشان التحديثات تظهر فورًا، والكاش للأوفلاين فقط
-const CACHE = 'voltr-v1';
+const CACHE = 'voltr-v2';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/logo.png', '/icon-192.png', '/manifest.json'];
 
 self.addEventListener('install', (e) => {
