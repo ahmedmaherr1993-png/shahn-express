@@ -22,6 +22,10 @@ authRouter.post('/register', ah(async (req, res) => {
   const brand_name = (b.brand_name || '').trim();
   const governorate = (b.governorate || '').trim();
   const shipment_nature = (b.shipment_nature || '').trim();
+  const pickup_prov = (b.pickup_prov || governorate || '').trim();
+  const pickup_city = (b.pickup_city || '').trim();
+  const pickup_area = (b.pickup_area || '').trim();
+  const pickup_street = (b.pickup_street || '').trim();
   const agreed = b.agreed_terms === true || b.agreed_terms === 'true' || b.agreed_terms === 1;
 
   if (name.split(/\s+/).filter(Boolean).length < 3) return res.status(400).json({ error: 'الاسم لازم يكون ثلاثي' });
@@ -35,9 +39,11 @@ authRouter.post('/register', ah(async (req, res) => {
   if (await get('SELECT id FROM users WHERE email = ?', [email])) return res.status(409).json({ error: 'الإيميل مسجّل قبل كده' });
 
   const info = await run(
-    `INSERT INTO users (role, name, phone, email, password_hash, brand_name, governorate, shipment_nature, is_active, agreed_terms, created_at)
-     VALUES ('customer', ?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
-    [name, phone, email, hashPassword(password), brand_name, governorate, shipment_nature, now()],
+    `INSERT INTO users (role, name, phone, email, password_hash, brand_name, governorate, shipment_nature,
+                        pickup_prov, pickup_city, pickup_area, pickup_street, is_active, agreed_terms, created_at)
+     VALUES ('customer', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
+    [name, phone, email, hashPassword(password), brand_name, governorate, shipment_nature,
+     pickup_prov || null, pickup_city || null, pickup_area || null, pickup_street || null, now()],
   );
   const user = { id: lastId(info), role: 'customer', name, phone, email, brand_name, governorate, shipment_nature };
   const token = signToken({ uid: user.id, role: user.role });

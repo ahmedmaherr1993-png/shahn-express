@@ -25,6 +25,8 @@ ordersRouter.post('/', authenticate, ah(async (req, res) => {
       recipient_name: b.recipient_name,
       recipient_phone: b.recipient_phone,
       governorate: b.governorate,
+      city: b.city,
+      area: b.area,
       address: b.address,
       order_value: b.order_value,
       replacement_value: b.replacement_value,

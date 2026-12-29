@@ -53,7 +53,7 @@ adminRouter.post('/orders', ah(async (req, res) => {
   try {
     const { id } = await createShipment({
       merchantId: merchant.id, type: b.type, recipient_name: b.recipient_name, recipient_phone: b.recipient_phone,
-      governorate: b.governorate, address: b.address, order_value: b.order_value, replacement_value: b.replacement_value, notes: b.notes,
+      governorate: b.governorate, city: b.city, area: b.area, address: b.address, order_value: b.order_value, replacement_value: b.replacement_value, notes: b.notes,
     });
     res.status(201).json({ order: { ...(await fullOrder(id)), events: await getEvents(id) } });
   } catch (err) { res.status(err.status || 500).json({ error: err.message || 'تعذّر إنشاء الشحنة' }); }
@@ -84,7 +84,10 @@ adminRouter.patch('/orders/:id', ah(async (req, res) => {
 // إرسال لشركة الشحن (J&T يدوي حاليًا)
 adminRouter.post('/orders/:id/ship', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const order = await get('SELECT * FROM orders WHERE id = ?', [id]);
+  const order = await get(
+    `SELECT o.*, u.brand_name, u.name AS customer_name, u.phone AS customer_phone,
+            u.pickup_prov, u.pickup_city, u.pickup_area, u.pickup_street
+     FROM orders o JOIN users u ON u.id = o.customer_id WHERE o.id = ?`, [id]);
   if (!order) return res.status(404).json({ error: 'الشحنة غير موجودة' });
   if (order.carrier_ref) return res.status(409).json({ error: 'متسجّلة بالشحن قبل كده' });
   const provider = getShippingProvider();

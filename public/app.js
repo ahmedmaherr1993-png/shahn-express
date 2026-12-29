@@ -90,6 +90,7 @@ function wireAuth() {
       const { token, user } = await api('/api/auth/register', { method: 'POST', auth: false, body: {
         name: f.get('name'), phone: f.get('phone'), email: f.get('email'), password: f.get('password'),
         brand_name: f.get('brand_name'), governorate: f.get('governorate'), shipment_nature: f.get('shipment_nature'),
+        pickup_prov: f.get('pickup_prov'), pickup_city: f.get('pickup_city'), pickup_area: f.get('pickup_area'), pickup_street: f.get('pickup_street'),
         agreed_terms: f.get('agreed_terms') === 'on',
       } });
       localStorage.setItem(TOKEN_KEY, token); state.user = user; e.target.reset(); toast('تم تسجيل حسابك ✅', 'ok'); routeByRole();
@@ -158,7 +159,9 @@ function shipmentFormFields(getFee) {
   const rName = el('input', { placeholder: 'اسم المستلم' });
   const rPhone = el('input', { placeholder: 'موبايل المستلم*' });
   const gSel = govSelect();
-  const addr = el('input', { placeholder: 'عنوان المستلم*' });
+  const city = el('input', { placeholder: 'المدينة*' });
+  const area = el('input', { placeholder: 'المنطقة*' });
+  const addr = el('input', { placeholder: 'الشارع / تفاصيل العنوان*' });
   const ov = el('input', { type: 'number', min: '0', step: '1', placeholder: 'قيمة الأوردر', value: '' });
   const rv = el('input', { type: 'number', min: '0', step: '1', placeholder: 'قيمة الاستبدال', value: '' });
   const notes = el('input', { placeholder: 'ملاحظات (اختياري)' });
@@ -179,12 +182,14 @@ function shipmentFormFields(getFee) {
     el('label', {}, 'اسم المستلم', rName),
     el('label', {}, 'موبايل المستلم', rPhone),
     el('label', {}, 'المحافظة', gSel),
+    el('label', {}, 'المدينة', city),
+    el('label', {}, 'المنطقة', area),
     el('label', {}, 'العنوان', addr),
     ovWrap, rvWrap,
     el('label', {}, 'ملاحظات', notes),
     calc,
   );
-  const read = () => ({ type: tSel.value, recipient_name: rName.value, recipient_phone: rPhone.value, governorate: gSel.value, address: addr.value, order_value: ov.value, replacement_value: rv.value, notes: notes.value });
+  const read = () => ({ type: tSel.value, recipient_name: rName.value, recipient_phone: rPhone.value, governorate: gSel.value, city: city.value, area: area.value, address: addr.value, order_value: ov.value, replacement_value: rv.value, notes: notes.value });
   return { node, read };
 }
 function renderNewShipment() {
@@ -335,6 +340,7 @@ async function boot() {
   try { state.config = await api('/api/config', { auth: false }); } catch { state.config = { statuses: [], shipment_types: [], governorates: [], currency: 'ج', shipping: { label: 'يدوي' }, default_shipping_fee: 100 }; }
   const sSel = $('#adminStatus'); (state.config.statuses || []).forEach((s) => sSel.append(el('option', { value: s.key, text: s.label })));
   const rg = $('#regGov'); (state.config.governorates || []).forEach((g) => rg.append(el('option', { value: g, text: g })));
+  const rpp = $('#regPickupProv'); if (rpp) (state.config.governorates || []).forEach((g) => rpp.append(el('option', { value: g, text: g })));
   const wa = $('#waFab'); if (wa) wa.href = 'https://wa.me/201503007477?text=' + encodeURIComponent('مرحبًا VOLTR، محتاج مساعدة');
   wireAuth(); wireTrack(); wireMerchant(); wireAdmin();
   const token = localStorage.getItem(TOKEN_KEY);

@@ -29,7 +29,7 @@ export async function govFee(governorate) {
 
 // إنشاء شحنة (يستخدمه التاجر والإدارة)
 export async function createShipment({
-  merchantId, type, recipient_name, recipient_phone, governorate, address,
+  merchantId, type, recipient_name, recipient_phone, governorate, city, area, address,
   order_value, replacement_value, notes,
 }) {
   const t = SHIPMENT_TYPE_KEYS.includes(type) ? type : 'collect_deliver';
@@ -45,14 +45,14 @@ export async function createShipment({
 
   const info = await run(
     `INSERT INTO orders
-       (code, customer_id, recipient_name, recipient_phone, city, governorate,
+       (code, customer_id, recipient_name, recipient_phone, city, area, governorate,
         pickup_address, dropoff_address, type, order_value, replacement_value,
         shipping_fee, collected_amount, cod_amount, payment_type, notes,
         status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'cod', ?, 'new', ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'cod', ?, 'new', ?, ?)`,
     [
       code, merchantId, (recipient_name || '').trim(), String(recipient_phone).trim(),
-      governorate || null, governorate || null,
+      (city || governorate || '').trim() || null, (area || '').trim() || null, governorate || null,
       'VOLTR', String(address).trim(), t, ov, rv,
       shipping_fee, collected, collected, (notes || '').trim() || null, ts, ts,
     ],

@@ -1,6 +1,7 @@
 import { config } from '../config.js';
 import { manualProvider } from './manual.provider.js';
 import { carrierProvider } from './carrier.provider.js';
+import { jtProvider } from './jt.provider.js';
 
 /**
  * طبقة واحدة بتختار مزوّد الشحن حسب الإعداد SHIPPING_PROVIDER.
@@ -9,6 +10,7 @@ import { carrierProvider } from './carrier.provider.js';
 const providers = {
   manual: manualProvider,
   carrier: carrierProvider,
+  jt: jtProvider,
 };
 
 export function getShippingProvider() {

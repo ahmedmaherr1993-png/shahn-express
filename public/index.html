@@ -50,6 +50,13 @@
           <label>اسم البراند<input name="brand_name" type="text" required placeholder="اسم متجرك/براندك" /></label>
           <label>المحافظة / المكان<select name="governorate" id="regGov" required></select></label>
           <label>طبيعة الشحنات<input name="shipment_nature" type="text" required placeholder="مثال: ملابس، إلكترونيات" /></label>
+          <div style="background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:12px">
+            <div style="font-weight:800;color:var(--navy)">عنوان الاستلام (منه بناخد شحناتك)</div>
+            <label>المحافظة<select name="pickup_prov" id="regPickupProv" required></select></label>
+            <label>المدينة<input name="pickup_city" type="text" required placeholder="مثال: مدينة نصر" /></label>
+            <label>المنطقة<input name="pickup_area" type="text" required placeholder="مثال: الحي العاشر" /></label>
+            <label>الشارع / تفاصيل العنوان<input name="pickup_street" type="text" required placeholder="اسم الشارع ورقم العقار" /></label>
+          </div>
           <div style="background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px 14px">
             <div style="font-weight:800;color:var(--navy);margin-bottom:8px">الشروط والأحكام — لازم تقرأها قبل التسجيل</div>
             <ul style="margin:0;padding-inline-start:18px;line-height:1.95;color:var(--ink);font-size:13.5px">

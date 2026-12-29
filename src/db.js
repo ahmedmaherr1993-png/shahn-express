@@ -133,6 +133,11 @@ const MIGRATIONS = [
   "ALTER TABLE orders ADD COLUMN shipping_fee REAL NOT NULL DEFAULT 100",
   "ALTER TABLE orders ADD COLUMN collected_amount REAL NOT NULL DEFAULT 0",
   "ALTER TABLE orders ADD COLUMN governorate TEXT",
+  "ALTER TABLE orders ADD COLUMN area TEXT",
+  "ALTER TABLE users ADD COLUMN pickup_prov TEXT",
+  "ALTER TABLE users ADD COLUMN pickup_city TEXT",
+  "ALTER TABLE users ADD COLUMN pickup_area TEXT",
+  "ALTER TABLE users ADD COLUMN pickup_street TEXT",
 ];
 
 export async function initDb() {

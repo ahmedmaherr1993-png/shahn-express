@@ -1,0 +1,127 @@
+import crypto from 'node:crypto';
+import { config } from '../config.js';
+
+/**
+ * ============================================================
+ *  مزوّد J&T Express مصر (منصة jtjms المفتوحة)
+ * ============================================================
+ *  التوقيع والطلبات مجرّبة فعليًا على الـ Sandbox.
+ *  - header digest  = Base64(MD5(bizContentJson + privateKey))
+ *  - business digest = Base64(MD5(customerCode + UPPER(MD5(pwd+"jadada236t2")) + privateKey))
+ *  الجسم form-urlencoded بحقل واحد: bizContent=<json>
+ */
+
+const jt = config.shipping.jt;
+
+const md5hex = (s) => crypto.createHash('md5').update(s, 'utf8').digest('hex');
+const md5b64 = (s) => crypto.createHash('md5').update(s, 'utf8').digest('base64');
+
+function businessDigest() {
+  const cipher = md5hex(jt.customerPwd + 'jadada236t2').toUpperCase();
+  return md5b64(jt.customerCode + cipher + jt.privateKey);
+}
+
+async function postJT(pathname, bizObj) {
+  const biz = JSON.stringify(bizObj);
+  const res = await fetch(jt.base + pathname, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      apiAccount: jt.apiAccount,
+      digest: md5b64(biz + jt.privateKey),
+      timestamp: Date.now().toString(),
+    },
+    body: 'bizContent=' + encodeURIComponent(biz),
+  });
+  let data = {};
+  try { data = await res.json(); } catch { data = {}; }
+  return { httpOk: res.ok, data };
+}
+
+function sender(o) {
+  return {
+    name: (o.pickup_name || o.brand_name || o.customer_name || 'VOLTR').slice(0, 50),
+    mobile: o.pickup_mobile || o.customer_phone || '',
+    countryCode: 'EGY',
+    prov: o.pickup_prov || '',
+    city: o.pickup_city || '',
+    area: o.pickup_area || '',
+    street: (o.pickup_street || o.pickup_address || '').slice(0, 200),
+  };
+}
+function receiver(o) {
+  return {
+    name: (o.recipient_name || '').slice(0, 50),
+    mobile: o.recipient_phone || '',
+    countryCode: 'EGY',
+    prov: o.governorate || '',
+    city: o.city || '',
+    area: o.area || '',
+    street: (o.dropoff_address || '').slice(0, 200),
+  };
+}
+
+// تحويل حالة مسح J&T لحالة عندنا (أفضل تقدير — يُحسّن مع ظهور أحداث حقيقية)
+function mapScan(detail) {
+  const s = String(detail?.scanType || detail?.scanTypeName || detail?.scanTypeCode || detail?.desc || '').toLowerCase();
+  if (/deliver|signed|签收|已签收/.test(s)) return 'delivered';
+  if (/return|退/.test(s)) return 'returned';
+  if (/out.?for.?deliver|派件|派送/.test(s)) return 'out_for_delivery';
+  if (/transit|transport|发出|运输|到件/.test(s)) return 'in_transit';
+  if (/pick|collect|揽收|取件/.test(s)) return 'picked_up';
+  return null;
+}
+
+export const jtProvider = {
+  name: 'jt',
+  label: jt.mode === 'prod' ? 'J&T Express' : 'J&T (تجريبي)',
+  get configured() {
+    return Boolean(jt.apiAccount && jt.privateKey && jt.customerCode && jt.customerPwd);
+  },
+
+  /** إنشاء شحنة عند J&T → يرجّع رقم البوليصة (billCode) */
+  async createShipment(order) {
+    if (!this.configured) throw new Error('إعدادات J&T ناقصة');
+    const isCOD = order.type === 'collect_deliver';
+    const biz = {
+      customerCode: jt.customerCode,
+      digest: businessDigest(),
+      txlogisticId: order.code,
+      expressType: 'EZ',
+      deliveryType: '04',
+      payType: 'PP_CASH',
+      goodsType: 'ITN16',
+      weight: String(order.weight || 1),
+      totalQuantity: '1',
+      operateType: 1,
+      sender: sender(order),
+      receiver: receiver(order),
+      remark: (order.notes || '').slice(0, 200),
+    };
+    if (isCOD && Number(order.order_value) > 0) {
+      biz.itemsValue = String(order.order_value);
+      biz.priceCurrency = 'EGP';
+    }
+    const { data } = await postJT('/api/order/addOrder', biz);
+    if (String(data.code) !== '1') {
+      throw new Error(`J&T رفضت الطلب: ${data.msg || 'خطأ'} (${data.code || '؟'})`);
+    }
+    return {
+      carrierRef: String(data.data.billCode),
+      carrierName: jtProvider.label,
+      status: 'registered',
+      raw: data.data,
+    };
+  },
+
+  /** تتبّع شحنة عبر رقم البوليصة */
+  async getStatus(carrierRef) {
+    if (!this.configured || !carrierRef) return null;
+    const { data } = await postJT('/api/logistics/trace', { billCodes: String(carrierRef) });
+    if (String(data.code) !== '1') return null;
+    const rec = (data.data || [])[0];
+    const details = (rec && rec.details) || [];
+    const last = details[details.length - 1] || null;
+    return { status: last ? mapScan(last) : null, events: details, raw: data.data };
+  },
+};
