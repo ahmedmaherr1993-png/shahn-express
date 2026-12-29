@@ -50,7 +50,16 @@
           <label>اسم البراند<input name="brand_name" type="text" required placeholder="اسم متجرك/براندك" /></label>
           <label>المحافظة / المكان<select name="governorate" id="regGov" required></select></label>
           <label>طبيعة الشحنات<input name="shipment_nature" type="text" required placeholder="مثال: ملابس، إلكترونيات" /></label>
-          <label class="terms"><input name="agreed_terms" type="checkbox" /> <span>أوافق على <a href="#" id="showTerms" style="color:var(--brand2)">الشروط والأحكام</a></span></label>
+          <div style="background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px 14px">
+            <div style="font-weight:800;color:var(--navy);margin-bottom:8px">الشروط والأحكام — لازم تقرأها قبل التسجيل</div>
+            <ul style="margin:0;padding-inline-start:18px;line-height:1.95;color:var(--ink);font-size:13.5px">
+              <li>تواصل المندوب يكون مع المستلم فقط.</li>
+              <li>التغليف مسئولية التاجر.</li>
+              <li>في حالة عدم تسليم الشحنة ورجوعها كمرتجع، يُخصم ٩٠ جنيه من حساب التاجر، وإن لم يكن معه رصيد تُحصّل نقدًا.</li>
+              <li>لا يتم شحن أي مواد محظورة أو مخالفة، والمسئولية الكاملة على التاجر.</li>
+            </ul>
+          </div>
+          <label class="terms"><input name="agreed_terms" type="checkbox" /> <span>قرأت وأوافق على <a href="#" id="showTerms" style="color:var(--accent)">الشروط والأحكام</a></span></label>
           <button class="btn primary block" type="submit">تسجيل</button>
         </form>
       </div>
@@ -122,12 +131,11 @@
     <div class="modal-box">
       <div class="modal-head"><h3>الشروط والأحكام</h3><button class="icon-btn" data-close>✕</button></div>
       <div class="modal-body">
-        <ul style="line-height:1.9;color:var(--ink)">
-          <li>سعر الشحن الأساسي ١٠٠ جنيه (يختلف حسب المحافظة).</li>
-          <li>المرتجع عليه رسوم ٩٠ جنيه لكل شحنة.</li>
-          <li>التسوية: المبلغ المحصّل − الشحن − المرتجعات = المبلغ المحوّل للتاجر.</li>
-          <li>المندوب يتواصل مع المستلم فقط.</li>
-          <li>الإدارة تقدر توقف أي حساب يخالف الشروط.</li>
+        <ul style="line-height:2;color:var(--ink)">
+          <li>تواصل المندوب يكون مع المستلم فقط.</li>
+          <li>التغليف مسئولية التاجر.</li>
+          <li>في حالة عدم تسليم الشحنة ورجوعها كمرتجع، يُخصم ٩٠ جنيه من حساب التاجر، وإن لم يكن معه رصيد تُحصّل نقدًا.</li>
+          <li>لا يتم شحن أي مواد محظورة أو مخالفة، والمسئولية الكاملة على التاجر.</li>
         </ul>
       </div>
     </div>
