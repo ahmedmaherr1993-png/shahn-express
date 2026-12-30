@@ -25,7 +25,7 @@ body { background: var(--bg); color: var(--ink); min-height: 100vh; font-size: 1
 
 .appbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #ffffff; border-bottom: 1px solid var(--line); padding: 8px 18px; padding-top: calc(8px + env(safe-area-inset-top)); box-shadow: 0 2px 12px rgba(18,40,85,.06); }
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand-logo { height: 42px; width: auto; display: block; }
+.brand-logo { height: 46px; width: 46px; object-fit: cover; border-radius: 50%; display: block; box-shadow: 0 1px 5px rgba(18,40,85,.18); }
 .brand-text { display: flex; flex-direction: column; line-height: 1.05; }
 .brand .wm { font-size: 21px; font-weight: 800; color: var(--navy); letter-spacing: .5px; }
 .brand .sub { font-size: 9px; font-weight: 700; color: var(--accent); letter-spacing: 3px; }
