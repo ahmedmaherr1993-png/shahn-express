@@ -136,7 +136,11 @@ function wireTrack() { $('#trackBtn').addEventListener('click', doTrack); $('#tr
 async function doTrack() {
   const code = $('#trackCode').value.trim(); const box = $('#trackResult'); box.replaceChildren(); if (!code) return;
   try { const { track } = await api('/api/track/' + encodeURIComponent(code), { auth: false });
-    box.append(el('div', {}, el('b', { text: 'الكود: ' }), (track.carrier_ref || track.code), ' — ', statusBadge(track.status)), track.courier ? el('div', { class: 't-note', style: 'margin-top:6px;color:var(--muted)', text: 'المندوب: ' + track.courier }) : null, el('div', { style: 'margin-top:8px' }, timeline(track.events)));
+    box.replaceChildren(...[
+      el('div', { class: 'track-head' }, el('span', { class: 'track-code', text: (track.carrier_ref || track.code) }), statusBadge(track.status)),
+      track.courier ? el('div', { class: 't-note', text: 'المندوب: ' + track.courier }) : null,
+      (track.events && track.events.length) ? el('div', { style: 'margin-top:10px' }, timeline(track.events)) : el('div', { class: 't-note', style: 'margin-top:8px', text: 'لسه مفيش تحديثات على الشحنة.' }),
+    ].filter(Boolean));
   } catch (err) { box.append(el('div', { text: err.message })); }
 }
 function timeline(events) { const ul = el('ul', { class: 'timeline' }); (events || []).slice().reverse().forEach((e) => ul.append(el('li', {}, el('div', { class: 't-status', text: statusLabel(e.status) }), e.note ? el('div', { class: 't-note', text: e.note }) : null, el('div', { class: 't-time', text: fmtDate(e.created_at) })))); return ul; }

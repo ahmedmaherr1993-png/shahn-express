@@ -54,7 +54,9 @@ body { background: var(--bg); color: var(--ink); min-height: 100vh; font-size: 1
 .hero p { margin: 0 0 16px; color: #c3d2ea; }
 .track-box { display: flex; gap: 8px; max-width: 460px; }
 .track-box input { flex: 1; padding: 12px 14px; border-radius: 10px; border: 1px solid transparent; background: #fff; color: var(--ink); font-size: 15px; font-family: inherit; }
-.track-result:not(:empty) { margin-top: 16px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); border-radius: 12px; padding: 14px; color: #fff; }
+.track-result:not(:empty) { margin-top: 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; color: var(--ink); box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.track-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.track-code { font-weight: 800; font-size: 17px; color: var(--accent); }
 
 .auth-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; max-width: 480px; margin: 0 auto; box-shadow: var(--shadow); }
 .tabs { display: flex; gap: 6px; margin-bottom: 18px; background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 4px; }
