@@ -43,7 +43,7 @@ function sign(data) {
   return crypto.createHmac('sha256', SECRET).update(data).digest('base64url');
 }
 
-export function signToken(payload, { expiresInDays = 30 } = {}) {
+export function signToken(payload, { expiresInDays = 90 } = {}) {
   const body = {
     ...payload,
     iat: Date.now(),

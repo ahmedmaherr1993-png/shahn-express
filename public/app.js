@@ -23,7 +23,7 @@ async function api(path, { method = 'GET', body, auth = true } = {}) {
   if (auth && token) headers.Authorization = 'Bearer ' + token;
   const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   let data = null; try { data = await res.json(); } catch {}
-  if (!res.ok) throw new Error((data && data.error) || 'حصل خطأ');
+  if (!res.ok) { const err = new Error((data && data.error) || 'حصل خطأ'); err.status = res.status; throw err; }
   return data;
 }
 let toastTimer;
@@ -397,7 +397,16 @@ async function boot() {
   const wa = $('#waFab'); if (wa) wa.href = 'https://wa.me/201503007477?text=' + encodeURIComponent('مرحبًا VOLTR، محتاج مساعدة');
   wireAuth(); wireTrack(); wireMerchant(); wireAdmin();
   const token = localStorage.getItem(TOKEN_KEY);
-  if (token) { try { state.user = (await api('/api/auth/me')).user; } catch { localStorage.removeItem(TOKEN_KEY); } }
+  if (token) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { state.user = (await api('/api/auth/me')).user; break; }
+      catch (err) {
+        // توكن باطل/منتهي فعلًا → سجّل خروج. أي خطأ تاني (نت/سيرفر) → سيب التوكن وأعد المحاولة
+        if (err && (err.status === 401 || err.status === 403)) { localStorage.removeItem(TOKEN_KEY); break; }
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 900));
+      }
+    }
+  }
   routeByRole();
   if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(() => {}); }
 }
