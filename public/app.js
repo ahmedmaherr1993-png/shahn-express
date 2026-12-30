@@ -47,6 +47,23 @@ function el(tag, props = {}, ...kids) {
   for (const kid of kids.flat()) { if (kid == null || kid === false) continue; n.append(kid.nodeType ? kid : document.createTextNode(String(kid))); }
   return n;
 }
+// قائمة منسدلة قابلة للكتابة: تفتح كل الخيارات بمجرد الضغط، وتصفّي أثناء الكتابة
+function comboBox(placeholder) {
+  let opts = [];
+  const input = el('input', { placeholder, autocomplete: 'off' });
+  const menu = el('div', { class: 'combo-menu', hidden: '' });
+  const wrap = el('div', { class: 'combo' }, input, menu);
+  const render = (filter) => {
+    const f = (filter || '').trim();
+    const list = f ? opts.filter((o) => o.includes(f)) : opts;
+    menu.replaceChildren(...list.map((o) => el('div', { class: 'combo-opt', onpointerdown: (e) => { e.preventDefault(); input.value = o; menu.hidden = true; } }, o)));
+    menu.hidden = list.length === 0;
+  };
+  input.addEventListener('focus', () => render(''));
+  input.addEventListener('input', () => render(input.value));
+  input.addEventListener('blur', () => setTimeout(() => { menu.hidden = true; }, 150));
+  return { wrap, input, setOptions: (a) => { opts = a || []; } };
+}
 async function api(path, { method = 'GET', body, auth = true } = {}) {
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
@@ -236,9 +253,8 @@ function shipmentFormFields(getFee) {
   const rName = el('input', { placeholder: 'اسم المستلم' });
   const rPhone = el('input', { type: 'tel', placeholder: 'موبايل المستلم 01xxxxxxxxx*' });
   const gSel = govSelect();
-  const cityList = el('datalist', { id: 'cityOpts' + Math.random().toString(36).slice(2, 8) });
-  const city = el('input', { placeholder: 'المدينة / المركز*', list: cityList.id, autocomplete: 'off' });
-  const fillCities = () => cityList.replaceChildren(...((EG_AREAS[gSel.value] || []).map((c) => el('option', { value: c }))));
+  const cityCombo = comboBox('المدينة / المركز*');
+  const fillCities = () => cityCombo.setOptions(EG_AREAS[gSel.value] || []);
   gSel.addEventListener('change', fillCities); fillCities();
   const area = el('input', { placeholder: 'المنطقة (اختياري)' });
   const addr = el('input', { placeholder: 'الشارع / تفاصيل العنوان*' });
@@ -262,14 +278,14 @@ function shipmentFormFields(getFee) {
     el('label', {}, 'اسم المستلم', rName),
     el('label', {}, 'موبايل المستلم', rPhone),
     el('label', {}, 'المحافظة', gSel),
-    el('label', {}, 'المدينة / المركز', city), cityList,
+    el('label', {}, 'المدينة / المركز', cityCombo.wrap),
     el('label', {}, 'المنطقة', area),
     el('label', {}, 'العنوان', addr),
     ovWrap, rvWrap,
     el('label', {}, 'ملاحظات', notes),
     calc,
   );
-  const read = () => ({ type: tSel.value, recipient_name: rName.value, recipient_phone: rPhone.value, governorate: gSel.value, city: city.value, area: area.value, address: addr.value, order_value: ov.value, replacement_value: rv.value, notes: notes.value });
+  const read = () => ({ type: tSel.value, recipient_name: rName.value, recipient_phone: rPhone.value, governorate: gSel.value, city: cityCombo.input.value, area: area.value, address: addr.value, order_value: ov.value, replacement_value: rv.value, notes: notes.value });
   return { node, read };
 }
 function renderNewShipment() {
