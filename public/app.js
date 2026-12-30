@@ -57,6 +57,11 @@ const cur = () => (state.config?.currency || 'ج');
 function money(n) { return (Number(n) || 0).toLocaleString('ar-EG') + ' ' + cur(); }
 function statusLabel(k) { const s = (state.config?.statuses || []).find((x) => x.key === k); return s ? s.label : k; }
 function statusBadge(k) { return el('span', { class: 'status s-' + k, text: statusLabel(k) }); }
+// لون الحالة (للشريط على الكروت)
+function statusColor(k) {
+  const m = { new: '#5f6c86', registered: '#2f6fd6', picked_up: '#1f72a8', in_transit: '#b7791f', out_for_delivery: '#6b4bbb', delivered: '#1e8e4e', returned: '#c0392b', cancelled: '#8a93a8' };
+  return m[k] || '#2f6fd6';
+}
 function typeLabel(k) { const t = (state.config?.shipment_types || []).find((x) => x.key === k); return t ? t.label : k; }
 function fmtDate(iso) { if (!iso) return ''; try { return new Date(iso).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return iso; } }
 function fee() { return Number(state.config?.default_shipping_fee) || 100; }
@@ -143,7 +148,7 @@ async function loadMyShipments() {
   } catch (err) { toast(err.message, 'err'); }
 }
 function shipmentCard(o, onclick) {
-  return el('div', { class: 'ship-card', onclick: () => onclick(o.id) },
+  return el('div', { class: 'ship-card', style: 'border-inline-start: 5px solid ' + statusColor(o.status), onclick: () => onclick(o.id) },
     el('div', { class: 'row1' }, el('span', { class: 'code', text: shipCode(o) }), statusBadge(o.status)),
     el('div', { class: 'to', text: 'إلى: ' + o.recipient_name + (o.governorate ? ' — ' + o.governorate : '') }),
     el('div', { class: 'meta' }, el('span', { class: 'type-pill', text: typeLabel(o.type) }), el('span', { class: 'amt', text: 'يُحصّل: ' + money(o.collected_amount) })),
@@ -279,7 +284,7 @@ async function loadAdminOrders() {
     if ($('#adminSearch').value.trim()) params.set('q', $('#adminSearch').value.trim());
     const { orders } = await api('/api/admin/orders?' + params.toString()); body.replaceChildren();
     if (!orders.length) { body.append(el('tr', {}, el('td', { colspan: '8', class: 'empty', text: 'مفيش شحنات' }))); return; }
-    orders.forEach((o) => { const tr = el('tr', { onclick: () => openAdminOrder(o.id) });
+    orders.forEach((o) => { const tr = el('tr', { style: 'border-inline-start: 4px solid ' + statusColor(o.status), onclick: () => openAdminOrder(o.id) });
       tr.append(el('td', { class: 'code', 'data-label': 'الكود', text: shipCode(o) }), el('td', { 'data-label': 'التاجر', text: o.brand_name || o.customer_name }), el('td', { 'data-label': 'المستلم', text: o.recipient_name }), el('td', { 'data-label': 'المحافظة', text: o.governorate || '—' }), el('td', { 'data-label': 'النوع' }, el('span', { class: 'type-pill', text: typeLabel(o.type) })), el('td', { 'data-label': 'المحصّل', text: money(o.collected_amount) }), el('td', { 'data-label': 'الحالة' }, statusBadge(o.status)), el('td', {}, el('span', { class: 'btn sm', text: 'تفاصيل' })));
       body.append(tr); });
   } catch (err) { body.replaceChildren(el('tr', {}, el('td', { colspan: '8', text: err.message }))); }
