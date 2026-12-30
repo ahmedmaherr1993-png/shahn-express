@@ -385,7 +385,19 @@ async function openAdminOrder(id) {
     const ship = el('div', { class: 'line' });
     if (order.carrier_ref) ship.append(el('span', { text: '✅ متسجّلة بالشحن: ' + order.carrier_ref }), el('button', { class: 'btn primary sm', text: '🖨 نزّل بوليصة J&T', onclick: () => openWaybill('/api/admin/orders/' + id + '/waybill', 'بوليصة-' + shipCode(order)) }));
     else ship.append(el('button', { class: 'btn primary sm', text: '🚚 إرسال لشركة الشحن (' + state.config.shipping.label + ')', onclick: async () => { try { await api('/api/admin/orders/' + id + '/ship', { method: 'POST' }); toast('تم', 'ok'); await loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } }));
-    actions.append(ship); body.append(actions, el('h4', { text: 'سجل التتبّع' }), timeline(order.events));
+    actions.append(ship);
+    if (!['cancelled', 'delivered', 'returned'].includes(order.status)) {
+      actions.append(el('div', { class: 'line', style: 'margin-top:4px' }, el('button', {
+        class: 'btn sm', style: 'background:#c0392b;border-color:#c0392b;color:#fff;font-weight:700',
+        text: '🚫 إلغاء الشحنة',
+        onclick: async () => {
+          if (!confirm('متأكد إنك عايز تلغي الشحنة؟' + (order.carrier_ref ? '\nهتتلغي كمان عند شركة الشحن J&T.' : ''))) return;
+          try { await api('/api/admin/orders/' + id + '/status', { method: 'PATCH', body: { status: 'cancelled', note: 'إلغاء الشحنة' } }); toast('تم إلغاء الشحنة', 'ok'); await loadStats(); await loadAdminOrders(); openAdminOrder(id); }
+          catch (e) { toast(e.message, 'err'); }
+        },
+      })));
+    }
+    body.append(actions, el('h4', { text: 'سجل التتبّع' }), timeline(order.events));
     openModal('modal-order');
   } catch (err) { toast(err.message, 'err'); }
 }
