@@ -122,6 +122,34 @@ adminRouter.get('/orders/:id/waybill', ah(async (req, res) => {
   } catch (e) { res.status(502).json({ error: e.message || 'تعذّر جلب البوليصة' }); }
 }));
 
+// طباعة كل البوالص الجاهزة (المسجّلة في الشحن وغير المنتهية) في ملف PDF واحد
+adminRouter.get('/orders/bulk/waybills', ah(async (req, res) => {
+  const rows = await all(
+    "SELECT id, code, carrier_ref FROM orders WHERE carrier_ref IS NOT NULL AND status NOT IN ('cancelled','delivered','returned') ORDER BY id DESC");
+  if (!rows.length) return res.status(404).json({ error: 'مفيش بوالص جاهزة للطباعة' });
+  const provider = getShippingProvider();
+  if (!provider.getWaybill) return res.status(400).json({ error: 'طباعة البوليصة غير متاحة' });
+  const { PDFDocument } = await import('pdf-lib');
+  const merged = await PDFDocument.create();
+  let ok = 0; const failed = [];
+  for (const o of rows) {
+    try {
+      const { base64 } = await provider.getWaybill(o.carrier_ref);
+      const src = await PDFDocument.load(Buffer.from(base64, 'base64'));
+      const pages = await merged.copyPages(src, src.getPageIndices());
+      pages.forEach((p) => merged.addPage(p));
+      ok += 1;
+    } catch (e) { failed.push(o.code); }
+  }
+  if (!ok) return res.status(502).json({ error: 'تعذّر جلب أي بوليصة من شركة الشحن' });
+  const bytes = await merged.save();
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', 'attachment; filename="all-waybills.pdf"');
+  res.setHeader('X-Waybills-Count', String(ok));
+  res.setHeader('X-Waybills-Failed', String(failed.length));
+  res.send(Buffer.from(bytes));
+}));
+
 // ====== التجار ======
 adminRouter.get('/merchants', ah(async (req, res) => {
   const rows = await all(

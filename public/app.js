@@ -348,6 +348,8 @@ function wireAdmin() {
     if (st.dataset.panel === 'pricing') renderPricing();
   }));
   $('#adminRefresh').addEventListener('click', loadAdminOrders);
+  const bulkWb = $('#adminBulkWaybills');
+  if (bulkWb) bulkWb.addEventListener('click', () => { toast('بنجمّع البوالص الجاهزة… ممكن تاخد شوية'); openWaybill('/api/admin/orders/bulk/waybills', 'كل-البوالص-الجاهزة'); });
   $('#adminStatus').addEventListener('change', loadAdminOrders);
   let t; $('#adminSearch').addEventListener('input', () => { clearTimeout(t); t = setTimeout(loadAdminOrders, 350); });
 }
