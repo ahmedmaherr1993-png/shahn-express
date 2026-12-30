@@ -98,6 +98,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid rgba(47,111,214,.
 
 .stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 18px; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: 0 2px 8px rgba(18,40,85,.05); }
+.stat .stat-ico { font-size: 24px; line-height: 1; margin-bottom: 6px; }
 .stat .n { font-size: 23px; font-weight: 800; color: var(--accent); }
 .stat .l { color: var(--muted); font-size: 13px; margin-top: 4px; }
 

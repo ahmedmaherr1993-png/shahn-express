@@ -273,8 +273,8 @@ function wireAdmin() {
 async function loadAdmin() { await loadStats(); await loadAdminOrders(); }
 async function loadStats() {
   try { const s = await api('/api/admin/stats'); const wrap = $('#adminStats'); wrap.replaceChildren();
-    const card = (n, l) => el('div', { class: 'stat' }, el('div', { class: 'n', text: n }), el('div', { class: 'l', text: l }));
-    wrap.append(card(s.total, 'الشحنات'), card(s.by_status.delivered || 0, 'تم تسليمها'), card(s.by_status.returned || 0, 'مرتجع'), card(s.merchants, 'التجار'), card(money(s.collected), 'محصّل'), card(money(s.pending), 'تحت التحصيل'));
+    const card = (icon, n, l) => el('div', { class: 'stat' }, el('div', { class: 'stat-ico', text: icon }), el('div', { class: 'n', text: n }), el('div', { class: 'l', text: l }));
+    wrap.append(card('📦', s.total, 'الشحنات'), card('✅', s.by_status.delivered || 0, 'تم تسليمها'), card('↩️', s.by_status.returned || 0, 'مرتجع'), card('🏪', s.merchants, 'التجار'), card('💰', money(s.collected), 'محصّل'), card('⏳', money(s.pending), 'تحت التحصيل'));
   } catch (err) { toast(err.message, 'err'); }
 }
 async function loadAdminOrders() {
