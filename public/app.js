@@ -57,6 +57,16 @@ const cur = () => (state.config?.currency || 'ج');
 function money(n) { return (Number(n) || 0).toLocaleString('ar-EG') + ' ' + cur(); }
 function statusLabel(k) { const s = (state.config?.statuses || []).find((x) => x.key === k); return s ? s.label : k; }
 function statusBadge(k) { return el('span', { class: 'status s-' + k, text: statusLabel(k) }); }
+// أيقونات SVG أنيقة (ستايل Lucide)
+const ICONS = {
+  box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.8 10A10 10 0 1 1 17 3.3"/><path d="m9 11 3 3L22 4"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+  store: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l1.2-3h15.6L21 7"/><path d="M4 7v12a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V7"/><path d="M3 7h18"/><path d="M9 20v-6h6v6"/></svg>',
+  cash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+};
+function iconSvg(name) { const w = document.createElement('span'); w.innerHTML = ICONS[name] || ''; return w.firstElementChild; }
 // لون الحالة (للشريط على الكروت)
 function statusColor(k) {
   const m = { new: '#5f6c86', registered: '#2f6fd6', picked_up: '#1f72a8', in_transit: '#b7791f', out_for_delivery: '#6b4bbb', delivered: '#1e8e4e', returned: '#c0392b', cancelled: '#8a93a8' };
@@ -273,8 +283,8 @@ function wireAdmin() {
 async function loadAdmin() { await loadStats(); await loadAdminOrders(); }
 async function loadStats() {
   try { const s = await api('/api/admin/stats'); const wrap = $('#adminStats'); wrap.replaceChildren();
-    const card = (icon, n, l) => el('div', { class: 'stat' }, el('div', { class: 'stat-ico', text: icon }), el('div', { class: 'n', text: n }), el('div', { class: 'l', text: l }));
-    wrap.append(card('📦', s.total, 'الشحنات'), card('✅', s.by_status.delivered || 0, 'تم تسليمها'), card('↩️', s.by_status.returned || 0, 'مرتجع'), card('🏪', s.merchants, 'التجار'), card('💰', money(s.collected), 'محصّل'), card('⏳', money(s.pending), 'تحت التحصيل'));
+    const card = (name, cls, n, l) => el('div', { class: 'stat' }, el('div', { class: 'stat-ico ' + cls }, iconSvg(name)), el('div', { class: 'n', text: n }), el('div', { class: 'l', text: l }));
+    wrap.append(card('box', 'accent', s.total, 'الشحنات'), card('check', 'ok', s.by_status.delivered || 0, 'تم تسليمها'), card('undo', 'danger', s.by_status.returned || 0, 'مرتجع'), card('store', 'navy', s.merchants, 'التجار'), card('cash', 'ok', money(s.collected), 'محصّل'), card('clock', 'warn', money(s.pending), 'تحت التحصيل'));
   } catch (err) { toast(err.message, 'err'); }
 }
 async function loadAdminOrders() {
