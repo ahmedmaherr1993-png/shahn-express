@@ -53,15 +53,18 @@ function comboBox(placeholder) {
   const input = el('input', { placeholder, autocomplete: 'off' });
   const menu = el('div', { class: 'combo-menu', hidden: '' });
   const wrap = el('div', { class: 'combo' }, input, menu);
+  const pick = (o) => { input.value = o; menu.hidden = true; };
   const render = (filter) => {
     const f = (filter || '').trim();
     const list = f ? opts.filter((o) => o.includes(f)) : opts;
-    menu.replaceChildren(...list.map((o) => el('div', { class: 'combo-opt', onpointerdown: (e) => { e.preventDefault(); input.value = o; menu.hidden = true; } }, o)));
+    // الاختيار على click (ضغطة كاملة) عشان السكرول باللمس يفضل شغّال داخل القائمة
+    menu.replaceChildren(...list.map((o) => el('div', { class: 'combo-opt', onclick: () => pick(o) }, o)));
     menu.hidden = list.length === 0;
   };
-  input.addEventListener('focus', () => render(''));
+  // إخفاء القائمة عند الضغط خارجها (بدل blur عشان ميتعارضش مع اختيار عنصر باللمس)
+  const onDocDown = (e) => { if (!wrap.contains(e.target)) { menu.hidden = true; document.removeEventListener('pointerdown', onDocDown); } };
+  input.addEventListener('focus', () => { render(''); document.addEventListener('pointerdown', onDocDown); });
   input.addEventListener('input', () => render(input.value));
-  input.addEventListener('blur', () => setTimeout(() => { menu.hidden = true; }, 150));
   return { wrap, input, setOptions: (a) => { opts = a || []; } };
 }
 async function api(path, { method = 'GET', body, auth = true } = {}) {
