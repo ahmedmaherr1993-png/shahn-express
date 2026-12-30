@@ -48,6 +48,8 @@ function statusBadge(k) { return el('span', { class: 'status s-' + k, text: stat
 function typeLabel(k) { const t = (state.config?.shipment_types || []).find((x) => x.key === k); return t ? t.label : k; }
 function fmtDate(iso) { if (!iso) return ''; try { return new Date(iso).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return iso; } }
 function fee() { return Number(state.config?.default_shipping_fee) || 100; }
+// كود الشحنة المعروض = كود J&T لو موجود، وإلا كود VOLTR الداخلي
+const shipCode = (o) => (o && (o.carrier_ref || o.code)) || '';
 function collectedPreview(type, ov, rv, f) { if (type === 'deliver_only') return f; if (type === 'deliver_exchange') return Number(rv) || 0; return (Number(ov) || 0) + f; }
 function govSelect(name) { const s = el('select', name ? { name } : {}); (state.config?.governorates || []).forEach((g) => s.append(el('option', { value: g, text: g }))); return s; }
 function typeSelect() { const s = el('select'); (state.config?.shipment_types || []).forEach((t) => s.append(el('option', { value: t.key, text: t.label }))); return s; }
@@ -103,7 +105,7 @@ function wireTrack() { $('#trackBtn').addEventListener('click', doTrack); $('#tr
 async function doTrack() {
   const code = $('#trackCode').value.trim(); const box = $('#trackResult'); box.replaceChildren(); if (!code) return;
   try { const { track } = await api('/api/track/' + encodeURIComponent(code), { auth: false });
-    box.append(el('div', {}, el('b', { text: 'الكود: ' }), track.code, ' — ', statusBadge(track.status)), track.courier ? el('div', { class: 't-note', style: 'margin-top:6px;color:var(--muted)', text: 'المندوب: ' + track.courier }) : null, el('div', { style: 'margin-top:8px' }, timeline(track.events)));
+    box.append(el('div', {}, el('b', { text: 'الكود: ' }), (track.carrier_ref || track.code), ' — ', statusBadge(track.status)), track.courier ? el('div', { class: 't-note', style: 'margin-top:6px;color:var(--muted)', text: 'المندوب: ' + track.courier }) : null, el('div', { style: 'margin-top:8px' }, timeline(track.events)));
   } catch (err) { box.append(el('div', { text: err.message })); }
 }
 function timeline(events) { const ul = el('ul', { class: 'timeline' }); (events || []).slice().reverse().forEach((e) => ul.append(el('li', {}, el('div', { class: 't-status', text: statusLabel(e.status) }), e.note ? el('div', { class: 't-note', text: e.note }) : null, el('div', { class: 't-time', text: fmtDate(e.created_at) })))); return ul; }
@@ -126,14 +128,14 @@ async function loadMyShipments() {
 }
 function shipmentCard(o, onclick) {
   return el('div', { class: 'ship-card', onclick: () => onclick(o.id) },
-    el('div', { class: 'row1' }, el('span', { class: 'code', text: o.code }), statusBadge(o.status)),
+    el('div', { class: 'row1' }, el('span', { class: 'code', text: shipCode(o) }), statusBadge(o.status)),
     el('div', { class: 'to', text: 'إلى: ' + o.recipient_name + (o.governorate ? ' — ' + o.governorate : '') }),
     el('div', { class: 'meta' }, el('span', { class: 'type-pill', text: typeLabel(o.type) }), el('span', { class: 'amt', text: 'يُحصّل: ' + money(o.collected_amount) })),
   );
 }
 async function openMyShipment(id) {
   try { const { order } = await api('/api/orders/' + id);
-    $('#orderModalTitle').textContent = 'شحنة ' + order.code;
+    $('#orderModalTitle').textContent = 'شحنة ' + shipCode(order);
     $('#orderModalBody').replaceChildren(orderDetailGrid(order), el('h4', { text: 'سجل التتبّع' }), timeline(order.events));
     openModal('modal-order');
   } catch (err) { toast(err.message, 'err'); }
@@ -141,14 +143,15 @@ async function openMyShipment(id) {
 function orderDetailGrid(o) {
   const field = (l, v, c2) => el('div', { class: 'field' + (c2 ? ' col2' : '') }, el('b', { text: l }), el('span', { text: v || '—' }));
   return el('div', { class: 'detail-grid' },
-    field('الكود', o.code), field('الحالة', statusLabel(o.status)),
+    field('كود الشحنة', shipCode(o)), field('الحالة', statusLabel(o.status)),
     field('النوع', typeLabel(o.type)), field('المحصّل', money(o.collected_amount)),
     field('المستلم', o.recipient_name), field('الموبايل', o.recipient_phone),
-    field('المحافظة', o.governorate), field('الشحن', money(o.shipping_fee)),
+    field('المحافظة', o.governorate), field('المدينة', o.city),
+    field('المنطقة', o.area), field('الشحن', money(o.shipping_fee)),
     o.type === 'collect_deliver' ? field('قيمة الأوردر', money(o.order_value)) : null,
     o.type === 'deliver_exchange' ? field('قيمة الاستبدال', money(o.replacement_value)) : null,
     field('العنوان', o.dropoff_address, true),
-    o.carrier_ref ? field('رقم الشحنة', o.carrier_ref) : null,
+    o.carrier_ref ? field('الكود الداخلي (VOLTR)', o.code) : null,
     o.courier ? field('المندوب', o.courier) : null,
     o.notes ? field('ملاحظات', o.notes, true) : null,
   );
@@ -198,7 +201,10 @@ function renderNewShipment() {
   const card = el('div', { class: 'auth-card', style: 'max-width:560px' });
   card.append(el('h4', { text: 'شحنة جديدة', style: 'margin-top:0' }), form.node,
     el('button', { class: 'btn primary block', style: 'margin-top:14px', text: 'إنشاء الشحنة', onclick: async () => {
-      try { const { order } = await api('/api/orders', { method: 'POST', body: form.read() }); toast('تم إنشاء الشحنة: ' + order.code, 'ok'); switchMerchantPanel('shipments'); }
+      try { const r = await api('/api/orders', { method: 'POST', body: form.read() });
+        if (r.shipWarning) toast('اتعملت الشحنة بس لسه ماراحتش J&T: ' + r.shipWarning, 'err');
+        else toast('تم إنشاء الشحنة: ' + shipCode(r.order), 'ok');
+        switchMerchantPanel('shipments'); }
       catch (err) { toast(err.message, 'err'); }
     } }));
   panel.append(card);
@@ -252,13 +258,13 @@ async function loadAdminOrders() {
     const { orders } = await api('/api/admin/orders?' + params.toString()); body.replaceChildren();
     if (!orders.length) { body.append(el('tr', {}, el('td', { colspan: '8', class: 'empty', text: 'مفيش شحنات' }))); return; }
     orders.forEach((o) => { const tr = el('tr', { onclick: () => openAdminOrder(o.id) });
-      tr.append(el('td', { class: 'code', text: o.code }), el('td', { text: o.brand_name || o.customer_name }), el('td', { text: o.recipient_name }), el('td', { text: o.governorate || '—' }), el('td', {}, el('span', { class: 'type-pill', text: typeLabel(o.type) })), el('td', { text: money(o.collected_amount) }), el('td', {}, statusBadge(o.status)), el('td', {}, el('span', { class: 'btn sm', text: 'تفاصيل' })));
+      tr.append(el('td', { class: 'code', text: shipCode(o) }), el('td', { text: o.brand_name || o.customer_name }), el('td', { text: o.recipient_name }), el('td', { text: o.governorate || '—' }), el('td', {}, el('span', { class: 'type-pill', text: typeLabel(o.type) })), el('td', { text: money(o.collected_amount) }), el('td', {}, statusBadge(o.status)), el('td', {}, el('span', { class: 'btn sm', text: 'تفاصيل' })));
       body.append(tr); });
   } catch (err) { body.replaceChildren(el('tr', {}, el('td', { colspan: '8', text: err.message }))); }
 }
 async function openAdminOrder(id) {
   try { const { order } = await api('/api/admin/orders/' + id);
-    $('#orderModalTitle').textContent = 'شحنة ' + order.code;
+    $('#orderModalTitle').textContent = 'شحنة ' + shipCode(order);
     const body = $('#orderModalBody'); body.replaceChildren();
     body.append(el('div', { class: 'detail-grid' }, el('div', { class: 'field' }, el('b', { text: 'التاجر' }), el('span', { text: (order.brand_name || order.customer_name) })), el('div', { class: 'field' }, el('b', { text: 'موبايل التاجر' }), el('span', { text: order.customer_phone || '—' }))));
     body.append(orderDetailGrid(order));
@@ -285,7 +291,7 @@ async function renderAdminNewOrder() {
   card.append(el('h4', { text: 'شحنة لتاجر', style: 'margin-top:0' }), el('label', {}, 'التاجر', mSel), form.node,
     el('button', { class: 'btn primary block', style: 'margin-top:14px', text: 'إنشاء الشحنة', onclick: async () => {
       if (!mSel.value) return toast('اختر التاجر', 'err');
-      try { const { order } = await api('/api/admin/orders', { method: 'POST', body: { merchant_id: Number(mSel.value), ...form.read() } }); toast('تم: ' + order.code, 'ok'); loadStats(); loadAdminOrders(); renderAdminNewOrder(); }
+      try { const r = await api('/api/admin/orders', { method: 'POST', body: { merchant_id: Number(mSel.value), ...form.read() } }); toast(r.shipWarning ? ('اتعملت بس لسه ماراحتش J&T: ' + r.shipWarning) : ('تم: ' + shipCode(r.order)), r.shipWarning ? 'err' : 'ok'); loadStats(); loadAdminOrders(); renderAdminNewOrder(); }
       catch (e) { toast(e.message, 'err'); }
     } }));
   panel.append(card);

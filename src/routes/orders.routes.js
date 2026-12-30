@@ -2,7 +2,7 @@ import express from 'express';
 import { get, all } from '../db.js';
 import { ah } from '../util.js';
 import { authenticate } from '../auth.js';
-import { createShipment, getEvents, merchantBalance } from '../orders.service.js';
+import { createShipment, getEvents, merchantBalance, shipOrder } from '../orders.service.js';
 import { buildMerchantStatement } from '../statement.js';
 import { STATUS_LABELS } from '../constants.js';
 
@@ -32,8 +32,11 @@ ordersRouter.post('/', authenticate, ah(async (req, res) => {
       replacement_value: b.replacement_value,
       notes: b.notes,
     });
+    // إرسال تلقائي لـ J&T عشان نجيب رقم البوليصة ويبقى هو كود الشحنة
+    let shipWarning = null;
+    try { await shipOrder(id); } catch (e) { shipWarning = e.message; }
     const order = await get('SELECT * FROM orders WHERE id = ?', [id]);
-    res.status(201).json({ order: { ...order, events: await getEvents(id) }, code });
+    res.status(201).json({ order: { ...order, events: await getEvents(id) }, code, shipWarning });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message || 'تعذّر إنشاء الشحنة' });
   }
@@ -65,7 +68,8 @@ ordersRouter.get('/:id', authenticate, ah(async (req, res) => {
 
 // تتبّع عام بالكود
 trackRouter.get('/:code', ah(async (req, res) => {
-  const order = await get('SELECT * FROM orders WHERE code = ?', [(req.params.code || '').trim().toUpperCase()]);
+  const key = (req.params.code || '').trim().toUpperCase();
+  const order = await get('SELECT * FROM orders WHERE UPPER(code) = ? OR UPPER(carrier_ref) = ?', [key, key]);
   if (!order) return res.status(404).json({ error: 'مفيش شحنة بالكود ده' });
   const events = await getEvents(order.id);
   res.json({

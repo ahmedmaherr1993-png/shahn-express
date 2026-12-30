@@ -2,7 +2,7 @@ import express from 'express';
 import { get, all, run, lastId, now } from '../db.js';
 import { ah } from '../util.js';
 import { authenticate, requireAdmin } from '../auth.js';
-import { addEvent, getEvents, createShipment, merchantBalance } from '../orders.service.js';
+import { addEvent, getEvents, createShipment, merchantBalance, shipOrder } from '../orders.service.js';
 import { buildMerchantStatement } from '../statement.js';
 import { STATUS_KEYS, STATUS_LABELS } from '../constants.js';
 import { getShippingProvider } from '../shipping/index.js';
@@ -55,7 +55,9 @@ adminRouter.post('/orders', ah(async (req, res) => {
       merchantId: merchant.id, type: b.type, recipient_name: b.recipient_name, recipient_phone: b.recipient_phone,
       governorate: b.governorate, city: b.city, area: b.area, address: b.address, order_value: b.order_value, replacement_value: b.replacement_value, notes: b.notes,
     });
-    res.status(201).json({ order: { ...(await fullOrder(id)), events: await getEvents(id) } });
+    let shipWarning = null;
+    try { await shipOrder(id); } catch (e) { shipWarning = e.message; }
+    res.status(201).json({ order: { ...(await fullOrder(id)), events: await getEvents(id) }, shipWarning });
   } catch (err) { res.status(err.status || 500).json({ error: err.message || 'تعذّر إنشاء الشحنة' }); }
 }));
 
@@ -88,23 +90,13 @@ adminRouter.patch('/orders/:id', ah(async (req, res) => {
   res.json({ order: { ...(await fullOrder(id)), events: await getEvents(id) } });
 }));
 
-// إرسال لشركة الشحن (J&T يدوي حاليًا)
+// إرسال لشركة الشحن (إعادة محاولة لو الإرسال التلقائي فشل)
 adminRouter.post('/orders/:id/ship', ah(async (req, res) => {
   const id = Number(req.params.id);
-  const order = await get(
-    `SELECT o.*, u.brand_name, u.name AS customer_name, u.phone AS customer_phone,
-            u.pickup_prov, u.pickup_city, u.pickup_area, u.pickup_street
-     FROM orders o JOIN users u ON u.id = o.customer_id WHERE o.id = ?`, [id]);
-  if (!order) return res.status(404).json({ error: 'الشحنة غير موجودة' });
-  if (order.carrier_ref) return res.status(409).json({ error: 'متسجّلة بالشحن قبل كده' });
-  const provider = getShippingProvider();
   try {
-    const result = await provider.createShipment(order);
-    const status = STATUS_KEYS.includes(result.status) ? result.status : 'registered';
-    await run('UPDATE orders SET carrier_ref = ?, carrier_name = ?, status = ?, updated_at = ? WHERE id = ?', [result.carrierRef, result.carrierName || provider.label, status, now(), id]);
-    await addEvent(id, status, `تم التسجيل في الشحن (${provider.label}) — رقم: ${result.carrierRef}`);
+    await shipOrder(id);
     res.json({ order: { ...(await fullOrder(id)), events: await getEvents(id) } });
-  } catch (err) { res.status(502).json({ error: err.message || 'فشل الاتصال بشركة الشحن' }); }
+  } catch (err) { res.status(err.status || 502).json({ error: err.message || 'فشل الاتصال بشركة الشحن' }); }
 }));
 
 // ====== التجار ======

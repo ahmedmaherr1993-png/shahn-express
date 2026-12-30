@@ -1,6 +1,24 @@
 import crypto from 'node:crypto';
 import { get, all, run, lastId, now } from './db.js';
 import { SHIPMENT_TYPE_KEYS, DEFAULT_SHIPPING_FEE, computeCollected } from './constants.js';
+import { getShippingProvider } from './shipping/index.js';
+
+// إرسال الشحنة لشركة الشحن وتخزين رقم البوليصة (carrier_ref). يُستخدم عند الإنشاء وعند زر الإرسال.
+export async function shipOrder(orderId) {
+  const order = await get(
+    `SELECT o.*, u.brand_name, u.name AS customer_name, u.phone AS customer_phone,
+            u.pickup_prov, u.pickup_city, u.pickup_area, u.pickup_street
+     FROM orders o JOIN users u ON u.id = o.customer_id WHERE o.id = ?`, [orderId]);
+  if (!order) { const e = new Error('الشحنة غير موجودة'); e.status = 404; throw e; }
+  if (order.carrier_ref) return { carrierRef: order.carrier_ref, already: true };
+  const provider = getShippingProvider();
+  const result = await provider.createShipment(order);
+  const status = result.status || 'registered';
+  await run('UPDATE orders SET carrier_ref = ?, carrier_name = ?, status = ?, updated_at = ? WHERE id = ?',
+    [result.carrierRef, result.carrierName || null, status, now(), orderId]);
+  await addEvent(orderId, status, `تم التسجيل في الشحن — رقم: ${result.carrierRef}`);
+  return result;
+}
 
 const existsCode = 'SELECT 1 AS x FROM orders WHERE code = ?';
 
