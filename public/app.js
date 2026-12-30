@@ -280,6 +280,7 @@ function wireAdmin() {
   document.querySelectorAll('[data-panel]').forEach((st) => st.addEventListener('click', () => {
     document.querySelectorAll('[data-panel]').forEach((x) => x.classList.remove('active')); st.classList.add('active');
     for (const p of ['orders', 'neworder', 'merchants', 'pricing']) $('#panel-' + p).hidden = p !== st.dataset.panel;
+    if (st.dataset.panel === 'orders') { loadStats(); loadAdminOrders(); }
     if (st.dataset.panel === 'merchants') loadMerchants();
     if (st.dataset.panel === 'neworder') renderAdminNewOrder();
     if (st.dataset.panel === 'pricing') renderPricing();
