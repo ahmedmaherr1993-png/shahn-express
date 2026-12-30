@@ -2,6 +2,7 @@ import express from 'express';
 import { get, run, lastId, now } from '../db.js';
 import { ah } from '../util.js';
 import { hashPassword, verifyPassword, signToken, authenticate } from '../auth.js';
+import { isEgMobile, normalizePhone, PHONE_HINT } from '../constants.js';
 
 export const authRouter = express.Router();
 
@@ -16,7 +17,7 @@ function publicUser(u) {
 authRouter.post('/register', ah(async (req, res) => {
   const b = req.body || {};
   const name = (b.name || '').trim();
-  const phone = (b.phone || '').trim();
+  const phone = normalizePhone(b.phone);
   const email = (b.email || '').trim().toLowerCase();
   const password = String(b.password || '');
   const brand_name = (b.brand_name || '').trim();
@@ -29,7 +30,7 @@ authRouter.post('/register', ah(async (req, res) => {
   const agreed = b.agreed_terms === true || b.agreed_terms === 'true' || b.agreed_terms === 1;
 
   if (name.split(/\s+/).filter(Boolean).length < 3) return res.status(400).json({ error: 'الاسم لازم يكون ثلاثي' });
-  if (!phone) return res.status(400).json({ error: 'رقم الموبايل مطلوب' });
+  if (!isEgMobile(phone)) return res.status(400).json({ error: 'رقم الموبايل غير صحيح — ' + PHONE_HINT });
   if (!email || !email.includes('@')) return res.status(400).json({ error: 'إيميل غير صحيح' });
   if (password.length < 6) return res.status(400).json({ error: 'كلمة السر لازم 6 حروف على الأقل' });
   if (!brand_name) return res.status(400).json({ error: 'اسم البراند مطلوب' });

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { get, all, run, lastId, now } from './db.js';
-import { SHIPMENT_TYPE_KEYS, DEFAULT_SHIPPING_FEE, computeCollected } from './constants.js';
+import { SHIPMENT_TYPE_KEYS, DEFAULT_SHIPPING_FEE, computeCollected, isEgMobile, normalizePhone, PHONE_HINT } from './constants.js';
 import { getShippingProvider } from './shipping/index.js';
 
 // إرسال الشحنة لشركة الشحن وتخزين رقم البوليصة (carrier_ref). يُستخدم عند الإنشاء وعند زر الإرسال.
@@ -52,6 +52,8 @@ export async function createShipment({
 }) {
   const t = SHIPMENT_TYPE_KEYS.includes(type) ? type : 'collect_deliver';
   if (!recipient_phone || !String(recipient_phone).trim()) { const e = new Error('رقم موبايل المستلم مطلوب'); e.status = 400; throw e; }
+  const phone = normalizePhone(recipient_phone);
+  if (!isEgMobile(phone)) { const e = new Error('رقم موبايل المستلم غير صحيح — ' + PHONE_HINT); e.status = 400; throw e; }
   if (!address || !String(address).trim()) { const e = new Error('عنوان المستلم مطلوب'); e.status = 400; throw e; }
 
   const shipping_fee = await govFee(governorate);
@@ -69,7 +71,7 @@ export async function createShipment({
         status, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'cod', ?, 'new', ?, ?)`,
     [
-      code, merchantId, (recipient_name || '').trim(), String(recipient_phone).trim(),
+      code, merchantId, (recipient_name || '').trim(), phone,
       (city || governorate || '').trim() || null, (area || '').trim() || null, governorate || null,
       'VOLTR', String(address).trim(), t, ov, rv,
       shipping_fee, collected, collected, (notes || '').trim() || null, ts, ts,

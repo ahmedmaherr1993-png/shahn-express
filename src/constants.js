@@ -50,3 +50,17 @@ export const GOVERNORATES = [
   'شمال سيناء', 'جنوب سيناء', 'الفيوم', 'بني سويف', 'المنيا', 'أسيوط', 'سوهاج',
   'قنا', 'الأقصر', 'أسوان', 'البحر الأحمر', 'الوادي الجديد', 'مطروح',
 ];
+
+// ===== تحقّق رقم الموبايل المصري =====
+// يشيل المسافات والرموز، ويحوّل +20/0020 لـ 0
+export function normalizePhone(p) {
+  let s = String(p || '').replace(/[^\d]/g, '');
+  if (s.startsWith('0020')) s = '0' + s.slice(4);
+  else if (s.startsWith('20') && s.length === 12) s = '0' + s.slice(2);
+  return s;
+}
+// موبايل مصري صحيح: 11 رقم يبدأ بـ 010/011/012/015
+export function isEgMobile(p) {
+  return /^01[0125]\d{8}$/.test(normalizePhone(p));
+}
+export const PHONE_HINT = 'لازم 11 رقم ويبدأ بـ 01 (مثال: 01012345678)';

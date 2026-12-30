@@ -62,6 +62,9 @@ function fmtDate(iso) { if (!iso) return ''; try { return new Date(iso).toLocale
 function fee() { return Number(state.config?.default_shipping_fee) || 100; }
 // كود الشحنة المعروض = كود J&T لو موجود، وإلا كود VOLTR الداخلي
 const shipCode = (o) => (o && (o.carrier_ref || o.code)) || '';
+// موبايل مصري صحيح: 11 رقم يبدأ بـ 010/011/012/015
+const isEgMobile = (p) => /^01[0125]\d{8}$/.test(String(p || '').replace(/[^\d]/g, ''));
+const PHONE_HINT = 'لازم 11 رقم ويبدأ بـ 01 (مثال: 01012345678)';
 function collectedPreview(type, ov, rv, f) { if (type === 'deliver_only') return f; if (type === 'deliver_exchange') return Number(rv) || 0; return (Number(ov) || 0) + f; }
 function govSelect(name) { const s = el('select', name ? { name } : {}); (state.config?.governorates || []).forEach((g) => s.append(el('option', { value: g, text: g }))); return s; }
 function typeSelect() { const s = el('select'); (state.config?.shipment_types || []).forEach((t) => s.append(el('option', { value: t.key, text: t.label }))); return s; }
@@ -100,6 +103,7 @@ function wireAuth() {
   });
   $('#registerForm').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = new FormData(e.target);
+    if (!isEgMobile(f.get('phone'))) return toast('رقم موبايلك غير صحيح — ' + PHONE_HINT, 'err');
     try {
       const { token, user } = await api('/api/auth/register', { method: 'POST', auth: false, body: {
         name: f.get('name'), phone: f.get('phone'), email: f.get('email'), password: f.get('password'),
@@ -176,7 +180,7 @@ function shipmentFormFields(getFee) {
   // يرجّع {node, read} لنموذج بيانات الشحنة
   const tSel = typeSelect();
   const rName = el('input', { placeholder: 'اسم المستلم' });
-  const rPhone = el('input', { placeholder: 'موبايل المستلم*' });
+  const rPhone = el('input', { type: 'tel', placeholder: 'موبايل المستلم 01xxxxxxxxx*' });
   const gSel = govSelect();
   const city = el('input', { placeholder: 'المدينة*' });
   const area = el('input', { placeholder: 'المنطقة*' });
@@ -217,7 +221,9 @@ function renderNewShipment() {
   const card = el('div', { class: 'auth-card', style: 'max-width:560px' });
   card.append(el('h4', { text: 'شحنة جديدة', style: 'margin-top:0' }), form.node,
     el('button', { class: 'btn primary block', style: 'margin-top:14px', text: 'إنشاء الشحنة', onclick: async () => {
-      try { const r = await api('/api/orders', { method: 'POST', body: form.read() });
+      const data = form.read();
+      if (!isEgMobile(data.recipient_phone)) return toast('رقم موبايل المستلم غير صحيح — ' + PHONE_HINT, 'err');
+      try { const r = await api('/api/orders', { method: 'POST', body: data });
         if (r.shipWarning) toast('اتعملت الشحنة بس لسه ماراحتش J&T: ' + r.shipWarning, 'err');
         else toast('تم إنشاء الشحنة: ' + shipCode(r.order), 'ok');
         switchMerchantPanel('shipments'); }
@@ -307,7 +313,9 @@ async function renderAdminNewOrder() {
   card.append(el('h4', { text: 'شحنة لتاجر', style: 'margin-top:0' }), el('label', {}, 'التاجر', mSel), form.node,
     el('button', { class: 'btn primary block', style: 'margin-top:14px', text: 'إنشاء الشحنة', onclick: async () => {
       if (!mSel.value) return toast('اختر التاجر', 'err');
-      try { const r = await api('/api/admin/orders', { method: 'POST', body: { merchant_id: Number(mSel.value), ...form.read() } }); toast(r.shipWarning ? ('اتعملت بس لسه ماراحتش J&T: ' + r.shipWarning) : ('تم: ' + shipCode(r.order)), r.shipWarning ? 'err' : 'ok'); loadStats(); loadAdminOrders(); renderAdminNewOrder(); }
+      const data = form.read();
+      if (!isEgMobile(data.recipient_phone)) return toast('رقم موبايل المستلم غير صحيح — ' + PHONE_HINT, 'err');
+      try { const r = await api('/api/admin/orders', { method: 'POST', body: { merchant_id: Number(mSel.value), ...data } }); toast(r.shipWarning ? ('اتعملت بس لسه ماراحتش J&T: ' + r.shipWarning) : ('تم: ' + shipCode(r.order)), r.shipWarning ? 'err' : 'ok'); loadStats(); loadAdminOrders(); renderAdminNewOrder(); }
       catch (e) { toast(e.message, 'err'); }
     } }));
   panel.append(card);
