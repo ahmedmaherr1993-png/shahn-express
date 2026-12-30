@@ -43,9 +43,9 @@ function sender(o) {
     name: (o.pickup_name || o.brand_name || o.customer_name || 'VOLTR').slice(0, 50),
     mobile: o.pickup_mobile || o.customer_phone || '',
     countryCode: 'EGY',
-    prov: o.pickup_prov || '',
-    city: o.pickup_city || '',
-    area: o.pickup_area || '',
+    prov: o.pickup_prov || o.pickup_city || '',
+    city: o.pickup_city || o.pickup_area || o.pickup_prov || '',
+    area: o.pickup_area || o.pickup_city || o.pickup_prov || '',
     street: (o.pickup_street || o.pickup_address || '').slice(0, 200),
   };
 }
@@ -54,9 +54,9 @@ function receiver(o) {
     name: (o.recipient_name || '').slice(0, 50),
     mobile: o.recipient_phone || '',
     countryCode: 'EGY',
-    prov: o.governorate || '',
-    city: o.city || '',
-    area: o.area || '',
+    prov: o.governorate || o.city || '',
+    city: o.city || o.area || o.governorate || '',
+    area: o.area || o.city || o.governorate || '',
     street: (o.dropoff_address || '').slice(0, 200),
   };
 }

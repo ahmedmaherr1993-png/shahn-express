@@ -259,7 +259,7 @@ function shipmentFormFields(getFee) {
   const cityCombo = comboBox('المدينة / المركز*');
   const fillCities = () => cityCombo.setOptions(EG_AREAS[gSel.value] || []);
   gSel.addEventListener('change', fillCities); fillCities();
-  const area = el('input', { placeholder: 'المنطقة (اختياري)' });
+  const area = el('input', { placeholder: 'المنطقة*' });
   const addr = el('input', { placeholder: 'الشارع / تفاصيل العنوان*' });
   const ov = el('input', { type: 'number', min: '0', step: '1', placeholder: 'قيمة الأوردر', value: '' });
   const rv = el('input', { type: 'number', min: '0', step: '1', placeholder: 'قيمة الاستبدال', value: '' });
@@ -291,6 +291,15 @@ function shipmentFormFields(getFee) {
   const read = () => ({ type: tSel.value, recipient_name: rName.value, recipient_phone: rPhone.value, governorate: gSel.value, city: cityCombo.input.value, area: area.value, address: addr.value, order_value: ov.value, replacement_value: rv.value, notes: notes.value });
   return { node, read };
 }
+// تحقّق بيانات الشحنة قبل الإرسال (J&T تطلب المدينة والمنطقة)
+function shipDataError(d) {
+  if (!d.recipient_name || !d.recipient_name.trim()) return 'اكتب اسم المستلم';
+  if (!isEgMobile(d.recipient_phone)) return 'رقم موبايل المستلم غير صحيح — ' + PHONE_HINT;
+  if (!d.city || !d.city.trim()) return 'اكتب المدينة / المركز';
+  if (!d.area || !d.area.trim()) return 'اكتب المنطقة';
+  if (!d.address || !d.address.trim()) return 'اكتب العنوان';
+  return null;
+}
 function renderNewShipment() {
   const panel = $('#mpanel-new'); panel.replaceChildren();
   const form = shipmentFormFields();
@@ -298,7 +307,7 @@ function renderNewShipment() {
   card.append(el('h4', { text: 'شحنة جديدة', style: 'margin-top:0' }), form.node,
     el('button', { class: 'btn primary block', style: 'margin-top:14px', text: 'إنشاء الشحنة', onclick: async () => {
       const data = form.read();
-      if (!isEgMobile(data.recipient_phone)) return toast('رقم موبايل المستلم غير صحيح — ' + PHONE_HINT, 'err');
+      const err = shipDataError(data); if (err) return toast(err, 'err');
       try { const r = await api('/api/orders', { method: 'POST', body: data });
         if (r.shipWarning) toast('اتعملت الشحنة بس لسه ماراحتش J&T: ' + r.shipWarning, 'err');
         else toast('تم إنشاء الشحنة: ' + shipCode(r.order), 'ok');
@@ -391,7 +400,7 @@ async function renderAdminNewOrder() {
     el('button', { class: 'btn primary block', style: 'margin-top:14px', text: 'إنشاء الشحنة', onclick: async () => {
       if (!mSel.value) return toast('اختر التاجر', 'err');
       const data = form.read();
-      if (!isEgMobile(data.recipient_phone)) return toast('رقم موبايل المستلم غير صحيح — ' + PHONE_HINT, 'err');
+      const err = shipDataError(data); if (err) return toast(err, 'err');
       try { const r = await api('/api/admin/orders', { method: 'POST', body: { merchant_id: Number(mSel.value), ...data } }); toast(r.shipWarning ? ('اتعملت بس لسه ماراحتش J&T: ' + r.shipWarning) : ('تم: ' + shipCode(r.order)), r.shipWarning ? 'err' : 'ok'); loadStats(); loadAdminOrders(); renderAdminNewOrder(); }
       catch (e) { toast(e.message, 'err'); }
     } }));
