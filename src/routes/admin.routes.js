@@ -114,18 +114,6 @@ adminRouter.get('/orders/:id/waybill', ah(async (req, res) => {
   } catch (e) { res.status(502).json({ error: e.message || 'تعذّر جلب البوليصة' }); }
 }));
 
-// مسح الداتا التجريبية (شحنات + تجار) مع الإبقاء على الأدمن — للإدارة بتأكيد
-adminRouter.post('/reset-data', ah(async (req, res) => {
-  if (req.body.confirm !== 'DELETE') return res.status(400).json({ error: 'تأكيد مطلوب' });
-  await run('DELETE FROM order_events');
-  await run('DELETE FROM orders');
-  await run('DELETE FROM merchant_transfers');
-  await run("DELETE FROM users WHERE role != 'admin'");
-  const merchants = Number((await get("SELECT COUNT(*) AS c FROM users WHERE role='customer'")).c);
-  const orders = Number((await get('SELECT COUNT(*) AS c FROM orders')).c);
-  res.json({ ok: true, merchants, orders });
-}));
-
 // ====== التجار ======
 adminRouter.get('/merchants', ah(async (req, res) => {
   const rows = await all(

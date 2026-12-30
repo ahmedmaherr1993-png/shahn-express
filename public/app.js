@@ -41,16 +41,19 @@ async function downloadFile(path, filename) {
     toast('تم تحميل الملف ✅', 'ok');
   } catch (err) { toast(err.message, 'err'); }
 }
-// يفتح بوليصة J&T (PDF) في تاب جديد للطباعة
-async function openWaybill(path) {
+// ينزّل بوليصة J&T (PDF) لتُحفظ وتُطبع من أي مكان
+async function openWaybill(path, filename) {
   try {
+    toast('جاري تحضير البوليصة…');
     const token = localStorage.getItem(TOKEN_KEY);
     const res = await fetch(path, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
     if (!res.ok) { let m = 'تعذّر جلب البوليصة'; try { m = (await res.json()).error || m; } catch {} throw new Error(m); }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
+    const a = el('a', { href: url, download: (filename || 'waybill') + '.pdf', target: '_blank' });
+    document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('تم تنزيل البوليصة ✅', 'ok');
   } catch (err) { toast(err.message, 'err'); }
 }
 const cur = () => (state.config?.currency || 'ج');
@@ -166,6 +169,7 @@ function shipmentCard(o, onclick) {
     el('div', { class: 'row1' }, el('span', { class: 'code', text: shipCode(o) }), statusBadge(o.status)),
     el('div', { class: 'to', text: 'إلى: ' + o.recipient_name + (o.governorate ? ' — ' + o.governorate : '') }),
     el('div', { class: 'meta' }, el('span', { class: 'type-pill', text: typeLabel(o.type) }), el('span', { class: 'amt', text: 'يُحصّل: ' + money(o.collected_amount) })),
+    o.carrier_ref ? el('button', { class: 'btn sm', style: 'margin-top:10px;width:100%', text: '🖨 نزّل البوليصة', onclick: (e) => { e.stopPropagation(); openWaybill('/api/orders/' + o.id + '/waybill', 'بوليصة-' + shipCode(o)); } }) : null,
   );
 }
 async function openMyShipment(id) {
@@ -173,7 +177,7 @@ async function openMyShipment(id) {
     $('#orderModalTitle').textContent = 'شحنة ' + shipCode(order);
     $('#orderModalBody').replaceChildren(...[
       orderDetailGrid(order),
-      order.carrier_ref ? el('button', { class: 'btn primary', style: 'margin-bottom:10px', text: '🖨 اطبع بوليصة J&T', onclick: () => openWaybill('/api/orders/' + order.id + '/waybill') }) : null,
+      order.carrier_ref ? el('button', { class: 'btn primary', style: 'margin-bottom:10px', text: '🖨 نزّل بوليصة J&T', onclick: () => openWaybill('/api/orders/' + order.id + '/waybill', 'بوليصة-' + shipCode(order)) }) : null,
       el('h4', { text: 'سجل التتبّع' }), timeline(order.events),
     ].filter(Boolean));
     openModal('modal-order');
@@ -299,7 +303,7 @@ async function loadAdminOrders() {
     const { orders } = await api('/api/admin/orders?' + params.toString()); body.replaceChildren();
     if (!orders.length) { body.append(el('tr', {}, el('td', { colspan: '8', class: 'empty', text: 'مفيش شحنات' }))); return; }
     orders.forEach((o) => { const tr = el('tr', { style: 'border-inline-start: 4px solid ' + statusColor(o.status), onclick: () => openAdminOrder(o.id) });
-      tr.append(el('td', { class: 'code', 'data-label': 'الكود', text: shipCode(o) }), el('td', { 'data-label': 'التاجر', text: o.brand_name || o.customer_name }), el('td', { 'data-label': 'المستلم', text: o.recipient_name }), el('td', { 'data-label': 'المحافظة', text: o.governorate || '—' }), el('td', { 'data-label': 'النوع' }, el('span', { class: 'type-pill', text: typeLabel(o.type) })), el('td', { 'data-label': 'المحصّل', text: money(o.collected_amount) }), el('td', { 'data-label': 'الحالة' }, statusBadge(o.status)), el('td', {}, el('span', { class: 'btn sm', text: 'تفاصيل' })));
+      tr.append(el('td', { class: 'code', 'data-label': 'الكود', text: shipCode(o) }), el('td', { 'data-label': 'التاجر', text: o.brand_name || o.customer_name }), el('td', { 'data-label': 'المستلم', text: o.recipient_name }), el('td', { 'data-label': 'المحافظة', text: o.governorate || '—' }), el('td', { 'data-label': 'النوع' }, el('span', { class: 'type-pill', text: typeLabel(o.type) })), el('td', { 'data-label': 'المحصّل', text: money(o.collected_amount) }), el('td', { 'data-label': 'الحالة' }, statusBadge(o.status)), el('td', {}, o.carrier_ref ? el('button', { class: 'btn sm primary', title: 'نزّل البوليصة', text: '🖨', onclick: (e) => { e.stopPropagation(); openWaybill('/api/admin/orders/' + o.id + '/waybill', 'بوليصة-' + shipCode(o)); } }) : null, ' ', el('span', { class: 'btn sm', text: 'تفاصيل' })));
       body.append(tr); });
   } catch (err) { body.replaceChildren(el('tr', {}, el('td', { colspan: '8', text: err.message }))); }
 }
@@ -316,7 +320,7 @@ async function openAdminOrder(id) {
     const courier = el('input', { placeholder: 'اسم المندوب', value: order.courier || '' });
     actions.append(el('div', { class: 'line' }, el('span', { text: 'المندوب:' }), courier, el('button', { class: 'btn sm', text: 'حفظ', onclick: async () => { try { await api('/api/admin/orders/' + id, { method: 'PATCH', body: { courier: courier.value } }); toast('تم', 'ok'); loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } })));
     const ship = el('div', { class: 'line' });
-    if (order.carrier_ref) ship.append(el('span', { text: '✅ متسجّلة بالشحن: ' + order.carrier_ref }), el('button', { class: 'btn primary sm', text: '🖨 اطبع بوليصة J&T', onclick: () => openWaybill('/api/admin/orders/' + id + '/waybill') }));
+    if (order.carrier_ref) ship.append(el('span', { text: '✅ متسجّلة بالشحن: ' + order.carrier_ref }), el('button', { class: 'btn primary sm', text: '🖨 نزّل بوليصة J&T', onclick: () => openWaybill('/api/admin/orders/' + id + '/waybill', 'بوليصة-' + shipCode(order)) }));
     else ship.append(el('button', { class: 'btn primary sm', text: '🚚 إرسال لشركة الشحن (' + state.config.shipping.label + ')', onclick: async () => { try { await api('/api/admin/orders/' + id + '/ship', { method: 'POST' }); toast('تم', 'ok'); await loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } }));
     actions.append(ship); body.append(actions, el('h4', { text: 'سجل التتبّع' }), timeline(order.events));
     openModal('modal-order');
