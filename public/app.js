@@ -41,6 +41,18 @@ async function downloadFile(path, filename) {
     toast('تم تحميل الملف ✅', 'ok');
   } catch (err) { toast(err.message, 'err'); }
 }
+// يفتح بوليصة J&T (PDF) في تاب جديد للطباعة
+async function openWaybill(path) {
+  try {
+    const token = localStorage.getItem(TOKEN_KEY);
+    const res = await fetch(path, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+    if (!res.ok) { let m = 'تعذّر جلب البوليصة'; try { m = (await res.json()).error || m; } catch {} throw new Error(m); }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) { toast(err.message, 'err'); }
+}
 const cur = () => (state.config?.currency || 'ج');
 function money(n) { return (Number(n) || 0).toLocaleString('ar-EG') + ' ' + cur(); }
 function statusLabel(k) { const s = (state.config?.statuses || []).find((x) => x.key === k); return s ? s.label : k; }
@@ -136,7 +148,11 @@ function shipmentCard(o, onclick) {
 async function openMyShipment(id) {
   try { const { order } = await api('/api/orders/' + id);
     $('#orderModalTitle').textContent = 'شحنة ' + shipCode(order);
-    $('#orderModalBody').replaceChildren(orderDetailGrid(order), el('h4', { text: 'سجل التتبّع' }), timeline(order.events));
+    $('#orderModalBody').replaceChildren(...[
+      orderDetailGrid(order),
+      order.carrier_ref ? el('button', { class: 'btn primary', style: 'margin-bottom:10px', text: '🖨 اطبع بوليصة J&T', onclick: () => openWaybill('/api/orders/' + order.id + '/waybill') }) : null,
+      el('h4', { text: 'سجل التتبّع' }), timeline(order.events),
+    ].filter(Boolean));
     openModal('modal-order');
   } catch (err) { toast(err.message, 'err'); }
 }
@@ -275,7 +291,7 @@ async function openAdminOrder(id) {
     const courier = el('input', { placeholder: 'اسم المندوب', value: order.courier || '' });
     actions.append(el('div', { class: 'line' }, el('span', { text: 'المندوب:' }), courier, el('button', { class: 'btn sm', text: 'حفظ', onclick: async () => { try { await api('/api/admin/orders/' + id, { method: 'PATCH', body: { courier: courier.value } }); toast('تم', 'ok'); loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } })));
     const ship = el('div', { class: 'line' });
-    if (order.carrier_ref) ship.append(el('span', { text: '✅ متسجّلة بالشحن: ' + order.carrier_ref }));
+    if (order.carrier_ref) ship.append(el('span', { text: '✅ متسجّلة بالشحن: ' + order.carrier_ref }), el('button', { class: 'btn primary sm', text: '🖨 اطبع بوليصة J&T', onclick: () => openWaybill('/api/admin/orders/' + id + '/waybill') }));
     else ship.append(el('button', { class: 'btn primary sm', text: '🚚 إرسال لشركة الشحن (' + state.config.shipping.label + ')', onclick: async () => { try { await api('/api/admin/orders/' + id + '/ship', { method: 'POST' }); toast('تم', 'ok'); await loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } }));
     actions.append(ship); body.append(actions, el('h4', { text: 'سجل التتبّع' }), timeline(order.events));
     openModal('modal-order');

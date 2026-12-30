@@ -3,6 +3,7 @@ import { get, all } from '../db.js';
 import { ah } from '../util.js';
 import { authenticate } from '../auth.js';
 import { createShipment, getEvents, merchantBalance, shipOrder } from '../orders.service.js';
+import { getShippingProvider } from '../shipping/index.js';
 import { buildMerchantStatement } from '../statement.js';
 import { STATUS_LABELS } from '../constants.js';
 
@@ -57,6 +58,21 @@ ordersRouter.get('/balance', authenticate, ah(async (req, res) => {
 ordersRouter.get('/statement', authenticate, ah(async (req, res) => {
   const { buffer, filename } = await buildMerchantStatement(req.user.id);
   sendXlsx(res, filename, buffer);
+}));
+
+// طباعة بوليصة J&T للشحنة (PDF)
+ordersRouter.get('/:id/waybill', authenticate, ah(async (req, res) => {
+  const order = await get('SELECT * FROM orders WHERE id = ? AND customer_id = ?', [Number(req.params.id), req.user.id]);
+  if (!order) return res.status(404).json({ error: 'الشحنة غير موجودة' });
+  if (!order.carrier_ref) return res.status(400).json({ error: 'الشحنة لسه ماتبعتتش لشركة الشحن' });
+  const provider = getShippingProvider();
+  if (!provider.getWaybill) return res.status(400).json({ error: 'طباعة البوليصة غير متاحة' });
+  try {
+    const { base64 } = await provider.getWaybill(order.carrier_ref);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="JT-${order.carrier_ref}.pdf"`);
+    res.send(Buffer.from(base64, 'base64'));
+  } catch (e) { res.status(502).json({ error: e.message || 'تعذّر جلب البوليصة' }); }
 }));
 
 // تفاصيل شحنة من شحناتي

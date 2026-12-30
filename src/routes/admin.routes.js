@@ -99,6 +99,21 @@ adminRouter.post('/orders/:id/ship', ah(async (req, res) => {
   } catch (err) { res.status(err.status || 502).json({ error: err.message || 'فشل الاتصال بشركة الشحن' }); }
 }));
 
+// طباعة بوليصة J&T (PDF)
+adminRouter.get('/orders/:id/waybill', ah(async (req, res) => {
+  const order = await get('SELECT * FROM orders WHERE id = ?', [Number(req.params.id)]);
+  if (!order) return res.status(404).json({ error: 'الشحنة غير موجودة' });
+  if (!order.carrier_ref) return res.status(400).json({ error: 'الشحنة لسه ماتبعتتش لشركة الشحن' });
+  const provider = getShippingProvider();
+  if (!provider.getWaybill) return res.status(400).json({ error: 'طباعة البوليصة غير متاحة' });
+  try {
+    const { base64 } = await provider.getWaybill(order.carrier_ref);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="JT-${order.carrier_ref}.pdf"`);
+    res.send(Buffer.from(base64, 'base64'));
+  } catch (e) { res.status(502).json({ error: e.message || 'تعذّر جلب البوليصة' }); }
+}));
+
 // ====== التجار ======
 adminRouter.get('/merchants', ah(async (req, res) => {
   const rows = await all(

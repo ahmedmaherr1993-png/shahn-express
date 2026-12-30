@@ -131,6 +131,23 @@ export const jtProvider = {
     return { ok: true, raw: data.data };
   },
 
+  /** جلب بوليصة J&T كـ PDF (base64) عبر printOrder */
+  async getWaybill(billCode, { printSize = 0, printCod = 1 } = {}) {
+    if (!this.configured) throw new Error('إعدادات J&T ناقصة');
+    if (!billCode) throw new Error('الشحنة ملهاش رقم بوليصة بعد');
+    const biz = {
+      customerCode: jt.customerCode,
+      digest: businessDigest(),
+      billCode: String(billCode),
+      printSize, printCod, showCustomerOrderId: 1,
+    };
+    const { data } = await postJT('/api/order/printOrder', biz);
+    if (String(data.code) !== '1' || !(data.data && data.data.base64EncodeContent)) {
+      throw new Error(`J&T: ${data.msg || 'تعذّر جلب البوليصة'} (${data.code || '؟'})`);
+    }
+    return { base64: data.data.base64EncodeContent, billCode: data.data.billCode || billCode };
+  },
+
   /** تتبّع شحنة عبر رقم البوليصة */
   async getStatus(carrierRef) {
     if (!this.configured || !carrierRef) return null;
