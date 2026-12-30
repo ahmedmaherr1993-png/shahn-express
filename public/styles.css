@@ -153,3 +153,17 @@ h4 { margin: 14px 0 8px; color: var(--navy); }
 .toast.ok { background: #1e8e4e; border-color: #1e8e4e; }
 
 @media (max-width: 560px) { .grid2, .detail-grid { grid-template-columns: 1fr; } }
+
+/* على الموبايل: الجداول تتحوّل كروت مرصوصة بدل التمرير الأفقي */
+@media (max-width: 640px) {
+  .table-wrap { overflow-x: visible; }
+  .data-table { min-width: 0; }
+  .data-table thead { display: none; }
+  .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; }
+  .data-table tr { border-bottom: none; padding: 10px 4px; margin-bottom: 10px; background: var(--card2); border-radius: 12px; border: 1px solid var(--line); }
+  .data-table td { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; border: none; padding: 6px 14px; }
+  .data-table td::before { content: attr(data-label); font-weight: 700; color: var(--muted); font-size: 12px; }
+  .data-table td:last-child { justify-content: flex-end; padding-top: 10px; }
+  .data-table td:last-child::before { display: none; }
+  .data-table .code { font-size: 15px; }
+}

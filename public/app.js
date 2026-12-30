@@ -280,7 +280,7 @@ async function loadAdminOrders() {
     const { orders } = await api('/api/admin/orders?' + params.toString()); body.replaceChildren();
     if (!orders.length) { body.append(el('tr', {}, el('td', { colspan: '8', class: 'empty', text: 'مفيش شحنات' }))); return; }
     orders.forEach((o) => { const tr = el('tr', { onclick: () => openAdminOrder(o.id) });
-      tr.append(el('td', { class: 'code', text: shipCode(o) }), el('td', { text: o.brand_name || o.customer_name }), el('td', { text: o.recipient_name }), el('td', { text: o.governorate || '—' }), el('td', {}, el('span', { class: 'type-pill', text: typeLabel(o.type) })), el('td', { text: money(o.collected_amount) }), el('td', {}, statusBadge(o.status)), el('td', {}, el('span', { class: 'btn sm', text: 'تفاصيل' })));
+      tr.append(el('td', { class: 'code', 'data-label': 'الكود', text: shipCode(o) }), el('td', { 'data-label': 'التاجر', text: o.brand_name || o.customer_name }), el('td', { 'data-label': 'المستلم', text: o.recipient_name }), el('td', { 'data-label': 'المحافظة', text: o.governorate || '—' }), el('td', { 'data-label': 'النوع' }, el('span', { class: 'type-pill', text: typeLabel(o.type) })), el('td', { 'data-label': 'المحصّل', text: money(o.collected_amount) }), el('td', { 'data-label': 'الحالة' }, statusBadge(o.status)), el('td', {}, el('span', { class: 'btn sm', text: 'تفاصيل' })));
       body.append(tr); });
   } catch (err) { body.replaceChildren(el('tr', {}, el('td', { colspan: '8', text: err.message }))); }
 }
@@ -327,7 +327,7 @@ async function loadMerchants() {
     merchants.forEach((m) => {
       const actBtn = el('button', { class: 'btn sm ' + (m.is_active ? 'danger' : 'ok'), text: m.is_active ? 'إيقاف' : 'تفعيل', onclick: async (e) => { e.stopPropagation(); try { await api('/api/admin/merchants/' + m.id, { method: 'PATCH', body: { is_active: !m.is_active } }); toast('تم', 'ok'); loadMerchants(); } catch (er) { toast(er.message, 'err'); } } });
       const settleBtn = el('button', { class: 'btn sm', text: 'الفلوس', onclick: (e) => { e.stopPropagation(); openSettle(m); } });
-      body.append(el('tr', {}, el('td', { text: m.name }), el('td', { text: m.brand_name || '—' }), el('td', { text: m.governorate || '—' }), el('td', { text: m.shipments_count }), el('td', {}, el('span', { class: 'status ' + (m.is_active ? 's-delivered' : 's-cancelled'), text: m.is_active ? 'نشط' : 'موقوف' })), el('td', {}, settleBtn, ' ', actBtn)));
+      body.append(el('tr', {}, el('td', { 'data-label': 'الاسم', text: m.name }), el('td', { 'data-label': 'البراند', text: m.brand_name || '—' }), el('td', { 'data-label': 'المحافظة', text: m.governorate || '—' }), el('td', { 'data-label': 'الشحنات', text: m.shipments_count }), el('td', { 'data-label': 'الحالة' }, el('span', { class: 'status ' + (m.is_active ? 's-delivered' : 's-cancelled'), text: m.is_active ? 'نشط' : 'موقوف' })), el('td', {}, settleBtn, ' ', actBtn)));
     });
   } catch (err) { body.replaceChildren(el('tr', {}, el('td', { colspan: '6', text: err.message }))); }
 }
