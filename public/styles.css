@@ -16,7 +16,7 @@
   --danger: #c0392b; --danger-bg: #fdeaea;
   --radius: 14px;
   --shadow: 0 8px 26px rgba(18,40,85,.10);
-  font-family: "Segoe UI", Tahoma, "Noto Kufi Arabic", Arial, sans-serif;
+  font-family: "Cairo", "Segoe UI", Tahoma, "Noto Kufi Arabic", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
