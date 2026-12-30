@@ -72,6 +72,31 @@ function mapScan(detail) {
   return null;
 }
 
+// بناء جسم طلب J&T (addOrder) — operateType: 1 إنشاء، 2 تعديل
+function buildOrderBiz(order, operateType) {
+  const isCOD = order.type === 'collect_deliver';
+  const biz = {
+    customerCode: jt.customerCode,
+    digest: businessDigest(),
+    txlogisticId: order.code,
+    expressType: 'EZ',
+    deliveryType: '04',
+    payType: 'PP_CASH',
+    goodsType: 'ITN16',
+    weight: String(order.weight || 1),
+    totalQuantity: '1',
+    operateType,
+    sender: sender(order),
+    receiver: receiver(order),
+    remark: (order.notes || '').slice(0, 200),
+  };
+  if (isCOD && Number(order.order_value) > 0) {
+    biz.itemsValue = String(order.order_value);
+    biz.priceCurrency = 'EGP';
+  }
+  return biz;
+}
+
 export const jtProvider = {
   name: 'jt',
   label: jt.mode === 'prod' ? 'J&T Express' : 'J&T (تجريبي)',
@@ -82,27 +107,7 @@ export const jtProvider = {
   /** إنشاء شحنة عند J&T → يرجّع رقم البوليصة (billCode) */
   async createShipment(order) {
     if (!this.configured) throw new Error('إعدادات J&T ناقصة');
-    const isCOD = order.type === 'collect_deliver';
-    const biz = {
-      customerCode: jt.customerCode,
-      digest: businessDigest(),
-      txlogisticId: order.code,
-      expressType: 'EZ',
-      deliveryType: '04',
-      payType: 'PP_CASH',
-      goodsType: 'ITN16',
-      weight: String(order.weight || 1),
-      totalQuantity: '1',
-      operateType: 1,
-      sender: sender(order),
-      receiver: receiver(order),
-      remark: (order.notes || '').slice(0, 200),
-    };
-    if (isCOD && Number(order.order_value) > 0) {
-      biz.itemsValue = String(order.order_value);
-      biz.priceCurrency = 'EGP';
-    }
-    const { data } = await postJT('/api/order/addOrder', biz);
+    const { data } = await postJT('/api/order/addOrder', buildOrderBiz(order, 1));
     if (String(data.code) !== '1') {
       throw new Error(`J&T رفضت الطلب: ${data.msg || 'خطأ'} (${data.code || '؟'})`);
     }
@@ -112,6 +117,20 @@ export const jtProvider = {
       status: 'registered',
       raw: data.data,
     };
+  },
+
+  /** تعديل شحنة قائمة عند J&T (operateType=2) — يشتغل فقط قبل استلام المندوب للشحنة */
+  async modify(order) {
+    if (!this.configured) throw new Error('إعدادات J&T ناقصة');
+    const { data } = await postJT('/api/order/addOrder', buildOrderBiz(order, 2));
+    if (String(data.code) !== '1') {
+      // 145003042 = فشل تعديل الطلب (غالبًا لأن الشحنة اتستلمت بالفعل)
+      const picked = String(data.code) === '145003042';
+      throw new Error(picked
+        ? 'مش ممكن التعديل — الشحنة اتستلمت بالفعل من المندوب عند J&T'
+        : `J&T رفضت التعديل: ${data.msg || 'خطأ'} (${data.code || '؟'})`);
+    }
+    return { carrierRef: order.carrier_ref, raw: data.data };
   },
 
   /** إلغاء شحنة عند J&T (orderType=1 لتجنّب باج داخلي عندهم مع 2) */

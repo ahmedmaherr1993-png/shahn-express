@@ -20,6 +20,31 @@ export async function shipOrder(orderId) {
   return result;
 }
 
+// تعديل مبلغ الأوردر (التحصيل). لو الشحنة متسجّلة في J&T، يحدّثها عندهم أولًا
+// (J&T تسمح بالتعديل فقط قبل استلام المندوب للشحنة).
+export async function editOrderAmount(orderId, orderValue) {
+  const order = await get(
+    `SELECT o.*, u.brand_name, u.name AS customer_name, u.phone AS customer_phone,
+            u.pickup_prov, u.pickup_city, u.pickup_area, u.pickup_street
+     FROM orders o JOIN users u ON u.id = o.customer_id WHERE o.id = ?`, [orderId]);
+  if (!order) { const e = new Error('الشحنة غير موجودة'); e.status = 404; throw e; }
+  if (['cancelled', 'delivered', 'returned'].includes(order.status)) {
+    const e = new Error('مش ممكن تعديل الشحنة في حالتها الحالية'); e.status = 400; throw e;
+  }
+  const ov = Number(orderValue);
+  if (!Number.isFinite(ov) || ov < 0) { const e = new Error('المبلغ غير صحيح'); e.status = 400; throw e; }
+  const collected = computeCollected(order.type, ov, order.replacement_value, order.shipping_fee);
+  // لو متسجّلة في شركة الشحن، نعدّلها عندهم الأول (يفشل لو اتستلمت)
+  if (order.carrier_ref) {
+    const provider = getShippingProvider();
+    if (provider.modify) await provider.modify({ ...order, order_value: ov });
+  }
+  await run('UPDATE orders SET order_value = ?, collected_amount = ?, cod_amount = ?, updated_at = ? WHERE id = ?',
+    [ov, collected, collected, now(), orderId]);
+  await addEvent(orderId, order.status, `تم تعديل مبلغ التحصيل إلى ${collected}`);
+  return order;
+}
+
 const existsCode = 'SELECT 1 AS x FROM orders WHERE code = ?';
 
 export async function genCode() {

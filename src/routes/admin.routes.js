@@ -2,7 +2,7 @@ import express from 'express';
 import { get, all, run, lastId, now } from '../db.js';
 import { ah } from '../util.js';
 import { authenticate, requireAdmin } from '../auth.js';
-import { addEvent, getEvents, createShipment, merchantBalance, shipOrder } from '../orders.service.js';
+import { addEvent, getEvents, createShipment, merchantBalance, shipOrder, editOrderAmount } from '../orders.service.js';
 import { buildMerchantStatement } from '../statement.js';
 import { STATUS_KEYS, STATUS_LABELS } from '../constants.js';
 import { getShippingProvider } from '../shipping/index.js';
@@ -88,6 +88,14 @@ adminRouter.patch('/orders/:id', ah(async (req, res) => {
   const notes = req.body.notes !== undefined ? (req.body.notes || '').trim() || null : order.notes;
   await run('UPDATE orders SET courier = ?, notes = ?, updated_at = ? WHERE id = ?', [courier, notes, now(), id]);
   res.json({ order: { ...(await fullOrder(id)), events: await getEvents(id) } });
+}));
+
+// تعديل مبلغ التحصيل (يحدّث عند شركة الشحن لو الشحنة متسجّلة ولسه ماستلمتش)
+adminRouter.patch('/orders/:id/amount', ah(async (req, res) => {
+  try {
+    const order = await editOrderAmount(Number(req.params.id), req.body.order_value);
+    res.json({ order: { ...(await fullOrder(order.id)), events: await getEvents(order.id) } });
+  } catch (err) { res.status(err.status || 502).json({ error: err.message || 'تعذّر تعديل المبلغ' }); }
 }));
 
 // إرسال لشركة الشحن (إعادة محاولة لو الإرسال التلقائي فشل)

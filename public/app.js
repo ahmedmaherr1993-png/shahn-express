@@ -382,6 +382,20 @@ async function openAdminOrder(id) {
     actions.append(el('div', { class: 'line' }, el('span', { text: 'الحالة:' }), sel, note, el('button', { class: 'btn primary sm', text: 'حفظ', onclick: async () => { try { await api('/api/admin/orders/' + id + '/status', { method: 'PATCH', body: { status: sel.value, note: note.value } }); toast('تم', 'ok'); await loadStats(); await loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } })));
     const courier = el('input', { placeholder: 'اسم المندوب', value: order.courier || '' });
     actions.append(el('div', { class: 'line' }, el('span', { text: 'المندوب:' }), courier, el('button', { class: 'btn sm', text: 'حفظ', onclick: async () => { try { await api('/api/admin/orders/' + id, { method: 'PATCH', body: { courier: courier.value } }); toast('تم', 'ok'); loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } })));
+    // تعديل مبلغ التحصيل (يحدّث عند J&T لو متسجّلة ولسه ماستلمتش)
+    if (!['cancelled', 'delivered', 'returned'].includes(order.status)) {
+      const amt = el('input', { type: 'number', min: '0', step: '1', value: String(order.order_value || 0), style: 'max-width:130px' });
+      const saveAmt = async (val) => {
+        if (order.carrier_ref && !confirm('هيتعدّل كمان عند شركة الشحن J&T (لو الشحنة لسه ماستلمتش). تمام؟')) return;
+        try { await api('/api/admin/orders/' + id + '/amount', { method: 'PATCH', body: { order_value: val } }); toast('تم تعديل المبلغ', 'ok'); await loadStats(); await loadAdminOrders(); openAdminOrder(id); }
+        catch (e) { toast(e.message, 'err'); }
+      };
+      actions.append(el('div', { class: 'line' },
+        el('span', { text: 'مبلغ الأوردر:' }), amt,
+        el('button', { class: 'btn primary sm', text: '💾 تعديل المبلغ', onclick: () => saveAmt(Number(amt.value) || 0) }),
+        el('button', { class: 'btn sm', text: '✅ مدفوع (تحصيل صفر)', onclick: () => { amt.value = '0'; saveAmt(0); } }),
+      ));
+    }
     const ship = el('div', { class: 'line' });
     if (order.carrier_ref) ship.append(el('span', { text: '✅ متسجّلة بالشحن: ' + order.carrier_ref }), el('button', { class: 'btn primary sm', text: '🖨 نزّل بوليصة J&T', onclick: () => openWaybill('/api/admin/orders/' + id + '/waybill', 'بوليصة-' + shipCode(order)) }));
     else ship.append(el('button', { class: 'btn primary sm', text: '🚚 إرسال لشركة الشحن (' + state.config.shipping.label + ')', onclick: async () => { try { await api('/api/admin/orders/' + id + '/ship', { method: 'POST' }); toast('تم', 'ok'); await loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } }));
