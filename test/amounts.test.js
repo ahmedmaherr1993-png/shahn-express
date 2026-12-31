@@ -28,7 +28,7 @@ globalThis.fetch = async (url, init) => {
 };
 
 const { initDb, run, get, lastId, now } = await import('../src/db.js');
-const { createShipment, shipOrder, editOrderAmount, syncOrderStatuses, merchantBalance } = await import('../src/orders.service.js');
+const { createShipment, shipOrder, editOrderAmount, syncOrderStatuses, merchantBalance, confirmCarrierAmount } = await import('../src/orders.service.js');
 await initDb();
 const merchantId = lastId(await run("INSERT INTO users (role,name,phone,email,password_hash,created_at) VALUES ('customer','t','01000000000','t@test','x',?)", [now()]));
 
@@ -113,4 +113,16 @@ test('a reply with no amount never wipes a known amount', async () => {
   delete jt.orders.get(o.code).itemsValue;
   await syncOrderStatuses();
   assert.equal((await row(o.id)).collected_amount, 15400);
+});
+
+test('confirming a J&T site edit updates VOLTR only when J&T really holds that amount', async () => {
+  const o = await legacy();
+  await run("UPDATE orders SET status = 'out_for_delivery' WHERE id = ?", [o.id]);
+  const before = await row(o.id);
+  assert.deepEqual(await confirmCarrierAmount(o.id, 9000), { matched: false, amount: 15300 });
+  assert.deepEqual(await row(o.id), before);
+  jt.orders.get(o.code).itemsValue = 9000;
+  assert.deepEqual(await confirmCarrierAmount(o.id, 9000), { matched: true, amount: 9000 });
+  const r = await row(o.id);
+  assert.deepEqual([r.collected_amount, r.order_value, r.carrier_cod], [9000, 8900, 9000]);
 });

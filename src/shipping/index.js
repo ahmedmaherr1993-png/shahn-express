@@ -19,5 +19,5 @@ export function getShippingProvider() {
 
 export function shippingInfo() {
   const p = getShippingProvider();
-  return { provider: p.name, label: p.label, configured: p.configured };
+  return { provider: p.name, label: p.label, configured: p.configured, portal_url: p.portalUrl || null };
 }

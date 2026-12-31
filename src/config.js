@@ -41,6 +41,8 @@ export const config = {
         privateKey: process.env.JT_PRIVATE_KEY || (sandbox ? 'a0a1047cce70493c9d5d29704f05d0d9' : ''),
         customerCode: process.env.JT_CUSTOMER_CODE || (sandbox ? 'J0086024138' : ''),
         customerPwd: process.env.JT_CUSTOMER_PWD || (sandbox ? 'KO6w29g2' : ''),
+        // موقع عملاء J&T — المكان الوحيد لتعديل المبلغ بعد استلام المندوب
+        portalUrl: process.env.JT_PORTAL_URL || 'https://vip.jtjms-eg.com/',
       };
     })(),
   },

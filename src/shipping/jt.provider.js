@@ -109,6 +109,7 @@ function buildOrderBiz(order, operateType) {
 export const jtProvider = {
   name: 'jt',
   label: jt.mode === 'prod' ? 'J&T Express' : 'J&T (تجريبي)',
+  portalUrl: jt.portalUrl,
   get configured() {
     return Boolean(jt.apiAccount && jt.privateKey && jt.customerCode && jt.customerPwd);
   },
