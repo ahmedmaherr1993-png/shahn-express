@@ -338,22 +338,35 @@ function balanceView(b) {
 }
 
 // ===================== الإدارة =====================
+let lastSync = 0;
+async function syncStatuses(silent) {
+  try {
+    if (!silent) toast('بنحدّث الحالات من J&T…');
+    lastSync = Date.now();
+    const r = await api('/api/admin/orders/sync-status', { method: 'POST' });
+    if (!silent) toast(r.updated ? ('اتحدّثت ' + r.updated + ' شحنة ✅') : 'مفيش تحديثات جديدة', 'ok');
+    if (r.updated) { await loadStats(); await loadAdminOrders(); }
+  } catch (e) { if (!silent) toast(e.message, 'err'); }
+}
+function maybeAutoSync() { if (Date.now() - lastSync > 90000) syncStatuses(true); }
 function wireAdmin() {
   document.querySelectorAll('[data-panel]').forEach((st) => st.addEventListener('click', () => {
     document.querySelectorAll('[data-panel]').forEach((x) => x.classList.remove('active')); st.classList.add('active');
     for (const p of ['orders', 'neworder', 'merchants', 'pricing']) $('#panel-' + p).hidden = p !== st.dataset.panel;
-    if (st.dataset.panel === 'orders') { loadStats(); loadAdminOrders(); }
+    if (st.dataset.panel === 'orders') { loadStats(); loadAdminOrders(); maybeAutoSync(); }
     if (st.dataset.panel === 'merchants') loadMerchants();
     if (st.dataset.panel === 'neworder') renderAdminNewOrder();
     if (st.dataset.panel === 'pricing') renderPricing();
   }));
   $('#adminRefresh').addEventListener('click', loadAdminOrders);
+  const syncBtn = $('#adminSyncStatus');
+  if (syncBtn) syncBtn.addEventListener('click', () => syncStatuses(false));
   const bulkWb = $('#adminBulkWaybills');
   if (bulkWb) bulkWb.addEventListener('click', () => { toast('بنجمّع البوالص الجاهزة… ممكن تاخد شوية'); openWaybill('/api/admin/orders/bulk/waybills', 'كل-البوالص-الجاهزة'); });
   $('#adminStatus').addEventListener('change', loadAdminOrders);
   let t; $('#adminSearch').addEventListener('input', () => { clearTimeout(t); t = setTimeout(loadAdminOrders, 350); });
 }
-async function loadAdmin() { await loadStats(); await loadAdminOrders(); }
+async function loadAdmin() { await loadStats(); await loadAdminOrders(); maybeAutoSync(); }
 async function loadStats() {
   try { const s = await api('/api/admin/stats'); const wrap = $('#adminStats'); wrap.replaceChildren();
     const card = (name, cls, n, l) => el('div', { class: 'stat' }, el('div', { class: 'stat-ico ' + cls }, iconSvg(name)), el('div', { class: 'n', text: n }), el('div', { class: 'l', text: l }));

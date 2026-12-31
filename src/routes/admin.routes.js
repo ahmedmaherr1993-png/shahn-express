@@ -2,7 +2,7 @@ import express from 'express';
 import { get, all, run, lastId, now } from '../db.js';
 import { ah } from '../util.js';
 import { authenticate, requireAdmin } from '../auth.js';
-import { addEvent, getEvents, createShipment, merchantBalance, shipOrder, editOrderAmount } from '../orders.service.js';
+import { addEvent, getEvents, createShipment, merchantBalance, shipOrder, editOrderAmount, syncOrderStatuses } from '../orders.service.js';
 import { buildMerchantStatement } from '../statement.js';
 import { STATUS_KEYS, STATUS_LABELS } from '../constants.js';
 import { getShippingProvider } from '../shipping/index.js';
@@ -28,6 +28,12 @@ adminRouter.get('/stats', ah(async (req, res) => {
 }));
 
 // ====== الشحنات ======
+// مزامنة الحالات مع شركة الشحن (سحب التتبّع)
+adminRouter.post('/orders/sync-status', ah(async (req, res) => {
+  const r = await syncOrderStatuses();
+  res.json(r);
+}));
+
 adminRouter.get('/orders', ah(async (req, res) => {
   const { status, q } = req.query; const clauses = []; const params = [];
   if (status && STATUS_KEYS.includes(status)) { clauses.push('o.status = ?'); params.push(status); }

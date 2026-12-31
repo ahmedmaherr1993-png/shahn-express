@@ -61,14 +61,23 @@ function receiver(o) {
   };
 }
 
-// تحويل حالة مسح J&T لحالة عندنا (أفضل تقدير — يُحسّن مع ظهور أحداث حقيقية)
+// ترتيب الحالات للمقارنة (علشان ما نرجّعش الشحنة لورا)
+const STATUS_RANK = { new: 0, registered: 1, picked_up: 2, in_transit: 3, out_for_delivery: 4, delivered: 5, returned: 5, cancelled: 5 };
+
+// تحويل مسح J&T لحالة عندنا — بيعتمد على scanType/scanTypeCode/desc
 function mapScan(detail) {
-  const s = String(detail?.scanType || detail?.scanTypeName || detail?.scanTypeCode || detail?.desc || '').toLowerCase();
-  if (/deliver|signed|签收|已签收/.test(s)) return 'delivered';
-  if (/return|退/.test(s)) return 'returned';
-  if (/out.?for.?deliver|派件|派送/.test(s)) return 'out_for_delivery';
-  if (/transit|transport|发出|运输|到件/.test(s)) return 'in_transit';
-  if (/pick|collect|揽收|取件/.test(s)) return 'picked_up';
+  const s = (String(detail?.scanType || '') + ' ' + String(detail?.desc || '')).toLowerCase();
+  const code = Number(detail?.scanTypeCode);
+  // تسليم (توقيع الاستلام)
+  if (/sign|signed|签收|已签收|successfully delivered|delivered to|proof of delivery|\bpod\b/.test(s)) return 'delivered';
+  // مرتجع
+  if (/return|returned|退回|退件|rejected|refused|undeliver/.test(s)) return 'returned';
+  // خارج للتسليم
+  if (/out.?for.?deliver|delivering|dispatch|派件|派送|delivery scan|courier.*deliver/.test(s)) return 'out_for_delivery';
+  // استلام من الراسل
+  if (/pickup|pick.?up|揽收|取件|collected the shipment/.test(s) || code === 10) return 'picked_up';
+  // في الطريق (إرسال / وصول لفرع / ترحيل)
+  if (/sending|sent|depart|arrival|arrived|transit|transport|发出|运输|到件|入仓|出仓|hub|forward/.test(s)) return 'in_transit';
   return null;
 }
 
@@ -174,7 +183,10 @@ export const jtProvider = {
     if (String(data.code) !== '1') return null;
     const rec = (data.data || [])[0];
     const details = (rec && rec.details) || [];
-    const last = details[details.length - 1] || null;
-    return { status: last ? mapScan(last) : null, events: details, raw: data.data };
+    // أعلى حالة وصلتها الشحنة عبر كل المسحات (مش آخر مسح بس)
+    let best = null; let bestRank = -1;
+    for (const d of details) { const s = mapScan(d); const rk = STATUS_RANK[s] ?? -1; if (s && rk > bestRank) { best = s; bestRank = rk; } }
+    const last = details[0] || null; // التتبّع بيرجع الأحدث أولًا
+    return { status: best, lastDesc: last ? (last.desc || '') : '', events: details, raw: data.data };
   },
 };

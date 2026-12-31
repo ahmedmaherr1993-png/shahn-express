@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { get, all, run, lastId, now } from './db.js';
-import { SHIPMENT_TYPE_KEYS, DEFAULT_SHIPPING_FEE, computeCollected, isEgMobile, normalizePhone, PHONE_HINT } from './constants.js';
+import { SHIPMENT_TYPE_KEYS, STATUS_KEYS, STATUS_LABELS, DEFAULT_SHIPPING_FEE, computeCollected, isEgMobile, normalizePhone, PHONE_HINT } from './constants.js';
 import { getShippingProvider } from './shipping/index.js';
 
 // إرسال الشحنة لشركة الشحن وتخزين رقم البوليصة (carrier_ref). يُستخدم عند الإنشاء وعند زر الإرسال.
@@ -43,6 +43,30 @@ export async function editOrderAmount(orderId, orderValue) {
     [ov, collected, collected, now(), orderId]);
   await addEvent(orderId, order.status, `تم تعديل مبلغ التحصيل إلى ${collected}`);
   return order;
+}
+
+// مزامنة حالات الشحنات مع شركة الشحن (سحب التتبّع وتحديث الحالة للأمام فقط)
+export async function syncOrderStatuses() {
+  const provider = getShippingProvider();
+  if (!provider.getStatus) return { checked: 0, updated: 0 };
+  const rows = await all(
+    "SELECT id, code, carrier_ref, status FROM orders WHERE carrier_ref IS NOT NULL AND status NOT IN ('delivered','cancelled','returned')");
+  let updated = 0;
+  for (const o of rows) {
+    try {
+      const r = await provider.getStatus(o.carrier_ref);
+      if (!r || !r.status) continue;
+      const curRank = STATUS_KEYS.indexOf(o.status);
+      const newRank = STATUS_KEYS.indexOf(r.status);
+      if (newRank > curRank) {
+        await run('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?', [r.status, now(), o.id]);
+        await addEvent(o.id, r.status,
+          'تحديث من J&T: ' + (STATUS_LABELS[r.status] || r.status) + (r.lastDesc ? ' — ' + String(r.lastDesc).slice(0, 120) : ''));
+        updated += 1;
+      }
+    } catch (e) { /* نتجاهل خطأ شحنة واحدة ونكمّل */ }
+  }
+  return { checked: rows.length, updated };
 }
 
 const existsCode = 'SELECT 1 AS x FROM orders WHERE code = ?';
