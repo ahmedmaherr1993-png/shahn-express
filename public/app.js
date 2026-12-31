@@ -388,8 +388,10 @@ function waNumber(p) { return '20' + String(p || '').replace(/\D/g, '').replace(
 // نص رسالة واتساب الجاهزة للعميل
 function waMessage(o) {
   const lines = ['مرحبًا ' + (o.recipient_name || '') + ' 👋', 'شحنتك رقم ' + shipCode(o) + (o.brand_name ? ' من ' + o.brand_name : '')];
-  if (o.status === 'out_for_delivery') lines.push('خرجت للتسليم النهاردة' + (o.courier ? ' مع المندوب ' + o.courier : '') + ' 🚚');
-  else if (o.status === 'delivered') lines.push('تم تسليمها ✅');
+  if (o.status === 'out_for_delivery') {
+    lines.push('خرجت للتسليم النهاردة' + (o.courier ? ' مع المندوب ' + o.courier : '') + ' 🚚');
+    if (o.courier_phone) lines.push('رقم المندوب للتواصل: ' + o.courier_phone);
+  } else if (o.status === 'delivered') lines.push('تم تسليمها ✅');
   else lines.push('جاري شحنها 📦');
   if (Number(o.collected_amount) > 0) lines.push('المبلغ المطلوب تحصيله: ' + money(o.collected_amount));
   lines.push('— VOLTR Logistics');
@@ -413,6 +415,7 @@ async function openAdminOrder(id) {
     const sel = el('select'); (state.config.statuses).forEach((s) => sel.append(el('option', { value: s.key, text: s.label }))); sel.value = order.status;
     const note = el('input', { placeholder: 'ملاحظة (اختياري)' });
     actions.append(el('div', { class: 'line' }, el('span', { text: 'الحالة:' }), sel, note, el('button', { class: 'btn primary sm', text: 'حفظ', onclick: async () => { try { await api('/api/admin/orders/' + id + '/status', { method: 'PATCH', body: { status: sel.value, note: note.value } }); toast('تم', 'ok'); await loadStats(); await loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } })));
+    if (order.courier_phone) actions.append(el('div', { class: 'line' }, el('span', { text: '📞 رقم المندوب: ' + order.courier_phone + (order.courier ? ' (' + order.courier + ')' : '') })));
     const courier = el('input', { placeholder: 'اسم المندوب', value: order.courier || '' });
     actions.append(el('div', { class: 'line' }, el('span', { text: 'المندوب:' }), courier, el('button', { class: 'btn sm', text: 'حفظ', onclick: async () => { try { await api('/api/admin/orders/' + id, { method: 'PATCH', body: { courier: courier.value } }); toast('تم', 'ok'); loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } })));
     // تعديل مبلغ التحصيل (يحدّث عند J&T لو متسجّلة ولسه ماستلمتش)

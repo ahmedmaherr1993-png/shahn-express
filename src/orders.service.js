@@ -50,20 +50,30 @@ export async function syncOrderStatuses() {
   const provider = getShippingProvider();
   if (!provider.getStatus) return { checked: 0, updated: 0 };
   const rows = await all(
-    "SELECT id, code, carrier_ref, status FROM orders WHERE carrier_ref IS NOT NULL AND status NOT IN ('delivered','cancelled','returned')");
+    "SELECT id, code, carrier_ref, status, courier FROM orders WHERE carrier_ref IS NOT NULL AND status NOT IN ('delivered','cancelled','returned')");
   let updated = 0;
   for (const o of rows) {
     try {
       const r = await provider.getStatus(o.carrier_ref);
-      if (!r || !r.status) continue;
-      const curRank = STATUS_KEYS.indexOf(o.status);
-      const newRank = STATUS_KEYS.indexOf(r.status);
-      if (newRank > curRank) {
-        await run('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?', [r.status, now(), o.id]);
+      if (!r) continue;
+      const sets = []; const params = [];
+      let statusChanged = false;
+      if (r.status && STATUS_KEYS.indexOf(r.status) > STATUS_KEYS.indexOf(o.status)) {
+        sets.push('status = ?'); params.push(r.status); statusChanged = true;
+      }
+      // اسم ورقم المندوب الحقيقي من تتبّع J&T
+      if (r.courierName && r.courierName !== o.courier) {
+        sets.push('courier = ?'); params.push(r.courierName);
+        sets.push('courier_phone = ?'); params.push(r.courierPhone || null);
+      }
+      if (!sets.length) continue;
+      sets.push('updated_at = ?'); params.push(now()); params.push(o.id);
+      await run('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?', params);
+      if (statusChanged) {
         await addEvent(o.id, r.status,
           'تحديث من J&T: ' + (STATUS_LABELS[r.status] || r.status) + (r.lastDesc ? ' — ' + String(r.lastDesc).slice(0, 120) : ''));
-        updated += 1;
       }
+      updated += 1;
     } catch (e) { /* نتجاهل خطأ شحنة واحدة ونكمّل */ }
   }
   return { checked: rows.length, updated };

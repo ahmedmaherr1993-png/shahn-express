@@ -187,6 +187,15 @@ export const jtProvider = {
     let best = null; let bestRank = -1;
     for (const d of details) { const s = mapScan(d); const rk = STATUS_RANK[s] ?? -1; if (s && rk > bestRank) { best = s; bestRank = rk; } }
     const last = details[0] || null; // التتبّع بيرجع الأحدث أولًا
-    return { status: best, lastDesc: last ? (last.desc || '') : '', events: details, raw: data.data };
+    // استخراج اسم المندوب ورقمه من مسح «خارج للتسليم» (أو أي مسح فيه مندوب)
+    let courierName = null; let courierPhone = null;
+    for (const d of details) {
+      const m = String(d.desc || '').match(/courier\s+(.+?)\s*\((\d{6,})\)/i);
+      if (m) {
+        courierPhone = m[2]; courierName = m[1].trim();
+        if (Number(d.scanTypeCode) === 94 || /is delivering/i.test(d.desc)) break; // الأفضل مندوب التسليم
+      }
+    }
+    return { status: best, courierName, courierPhone, lastDesc: last ? (last.desc || '') : '', events: details, raw: data.data };
   },
 };
