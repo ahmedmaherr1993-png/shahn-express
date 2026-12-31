@@ -420,8 +420,8 @@ async function copyText(text) {
 // تعديل المبلغ على موقع J&T (بعد استلام المندوب) + التأكد منه بالقراءة من J&T
 function carrierEditPanel(order, total) {
   const url = state.config?.shipping?.portal_url;
-  const result = el('div', { class: 'hint', text: 'بعد ما تحفظ هناك، ارجع هنا ودوس «عدّلته — اتأكد».' });
-  const check = el('button', { class: 'btn primary sm', text: '✅ عدّلته — اتأكد', onclick: async () => {
+  const result = el('div', { class: 'hint', text: 'بعد ما تحفظ هناك، ارجع هنا ودوس «تأكيد المبلغ».' });
+  const check = el('button', { class: 'btn primary sm', text: '✅ تأكيد المبلغ', onclick: async () => {
     check.disabled = true; result.className = 'hint'; result.textContent = 'بنقرا المبلغ من J&T…';
     try {
       let r;
