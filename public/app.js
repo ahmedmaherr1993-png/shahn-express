@@ -359,8 +359,6 @@ function wireAdmin() {
     if (st.dataset.panel === 'pricing') renderPricing();
   }));
   $('#adminRefresh').addEventListener('click', loadAdminOrders);
-  const syncBtn = $('#adminSyncStatus');
-  if (syncBtn) syncBtn.addEventListener('click', () => syncStatuses(false));
   const bulkWb = $('#adminBulkWaybills');
   if (bulkWb) bulkWb.addEventListener('click', () => { toast('بنجمّع البوالص الجاهزة… ممكن تاخد شوية'); openWaybill('/api/admin/orders/bulk/waybills', 'كل-البوالص-الجاهزة'); });
   $('#adminStatus').addEventListener('change', loadAdminOrders);
