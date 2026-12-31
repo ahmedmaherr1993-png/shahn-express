@@ -198,4 +198,17 @@ export const jtProvider = {
     }
     return { status: best, courierName, courierPhone, lastDesc: last ? (last.desc || '') : '', events: details, raw: data.data };
   },
+
+  /** قراءة مبلغ التحصيل الحالي (itemsValue) من J&T عبر getOrders — لمزامنة أي تعديل تم على موقعهم */
+  async getRemoteAmount(txlogisticId) {
+    if (!this.configured || !txlogisticId) return null;
+    const { data } = await postJT('/api/order/getOrders', {
+      command: 1, serialNumber: [String(txlogisticId)], customerCode: jt.customerCode, digest: businessDigest(),
+    });
+    if (String(data.code) !== '1') return null;
+    const rec = (data.data || [])[0];
+    if (!rec || rec.itemsValue == null) return null;
+    const v = Number(rec.itemsValue);
+    return Number.isFinite(v) ? v : null;
+  },
 };

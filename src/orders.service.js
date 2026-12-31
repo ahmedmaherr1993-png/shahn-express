@@ -50,14 +50,14 @@ export async function syncOrderStatuses() {
   const provider = getShippingProvider();
   if (!provider.getStatus) return { checked: 0, updated: 0 };
   const rows = await all(
-    "SELECT id, code, carrier_ref, status, courier FROM orders WHERE carrier_ref IS NOT NULL AND status NOT IN ('delivered','cancelled','returned')");
+    "SELECT id, code, carrier_ref, status, courier, type, order_value, replacement_value, shipping_fee FROM orders WHERE carrier_ref IS NOT NULL AND status NOT IN ('delivered','cancelled','returned')");
   let updated = 0;
   for (const o of rows) {
     try {
       const r = await provider.getStatus(o.carrier_ref);
       if (!r) continue;
       const sets = []; const params = [];
-      let statusChanged = false;
+      let statusChanged = false; let amountChanged = false; let newCollected = null;
       if (r.status && STATUS_KEYS.indexOf(r.status) > STATUS_KEYS.indexOf(o.status)) {
         sets.push('status = ?'); params.push(r.status); statusChanged = true;
       }
@@ -66,6 +66,17 @@ export async function syncOrderStatuses() {
         sets.push('courier = ?'); params.push(r.courierName);
         sets.push('courier_phone = ?'); params.push(r.courierPhone || null);
       }
+      // مزامنة مبلغ التحصيل لو اتعدّل على موقع J&T (لشحنات التحصيل فقط)
+      if (o.type === 'collect_deliver' && provider.getRemoteAmount) {
+        const remote = await provider.getRemoteAmount(o.code);
+        if (remote != null && Number(remote) !== Number(o.order_value)) {
+          newCollected = computeCollected(o.type, remote, o.replacement_value, o.shipping_fee);
+          sets.push('order_value = ?'); params.push(remote);
+          sets.push('collected_amount = ?'); params.push(newCollected);
+          sets.push('cod_amount = ?'); params.push(newCollected);
+          amountChanged = true;
+        }
+      }
       if (!sets.length) continue;
       sets.push('updated_at = ?'); params.push(now()); params.push(o.id);
       await run('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?', params);
@@ -73,6 +84,7 @@ export async function syncOrderStatuses() {
         await addEvent(o.id, r.status,
           'تحديث من J&T: ' + (STATUS_LABELS[r.status] || r.status) + (r.lastDesc ? ' — ' + String(r.lastDesc).slice(0, 120) : ''));
       }
+      if (amountChanged) await addEvent(o.id, o.status, 'تم تحديث مبلغ التحصيل من J&T إلى ' + newCollected);
       updated += 1;
     } catch (e) { /* نتجاهل خطأ شحنة واحدة ونكمّل */ }
   }
