@@ -48,26 +48,6 @@ export async function editOrderAmount(orderId, collectedAmount) {
   return order;
 }
 
-// بعد ما الإدارة تعدّل المبلغ على موقع J&T: نقراه منهم، ونحدّث حساباتنا بس لو طابق المطلوب
-export async function confirmCarrierAmount(orderId, expectedAmount) {
-  const order = await get('SELECT * FROM orders WHERE id = ?', [orderId]);
-  if (!order) { const e = new Error('الشحنة غير موجودة'); e.status = 404; throw e; }
-  const provider = getShippingProvider();
-  if (!order.carrier_ref || !provider.getRemoteAmount || ['cancelled', 'delivered', 'returned'].includes(order.status)) {
-    const e = new Error('مش ممكن تعديل الشحنة في حالتها الحالية'); e.status = 400; throw e;
-  }
-  const total = parseAmount(expectedAmount);
-  const remote = await provider.getRemoteAmount(order.code);
-  if (!remote) { const e = new Error('تعذّر قراءة المبلغ من J&T دلوقتي — جرّب تاني'); e.status = 502; throw e; }
-  const amount = remote.amount ?? 0;
-  if (amount !== total) return { matched: false, amount };
-  if (Number(order.collected_amount) !== total || order.carrier_cod == null || Number(order.carrier_cod) !== total) {
-    await updateOrder(orderId, { ...amountsFromCollected(order, total), carrier_cod: total });
-    await addEvent(orderId, order.status, `تم تأكيد مبلغ التحصيل من J&T: ${total} (كان ${order.collected_amount})`);
-  }
-  return { matched: true, amount };
-}
-
 function parseAmount(v) {
   const n = v === '' || v == null ? NaN : Number(v);
   if (!Number.isFinite(n) || n < 0) { const e = new Error('المبلغ غير صحيح'); e.status = 400; throw e; }

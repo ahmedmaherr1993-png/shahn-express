@@ -415,35 +415,36 @@ function waButton(o) {
   });
 }
 async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); toast('اتنسخ: ' + text, 'ok'); } catch { toast('انسخه يدوي: ' + text); }
+  // نسخ فوري (متزامن) الأول: فتح تاب جديد بعده على طول ممكن يوقف clipboard API
+  const t = el('textarea', { readonly: '', style: 'position:fixed;top:0;opacity:0' }); t.value = text;
+  document.body.append(t); t.select(); t.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* نجرّب الطريقة التانية */ }
+  t.remove();
+  if (!ok) { try { await navigator.clipboard.writeText(text); ok = true; } catch { /* هنعرضه */ } }
+  toast(ok ? 'رقم البوليصة اتنسخ: ' + text : 'انسخ رقم البوليصة: ' + text, ok ? 'ok' : '');
 }
-// تعديل المبلغ على موقع J&T (بعد استلام المندوب) + التأكد منه بالقراءة من J&T
-function carrierEditPanel(order, total) {
-  const url = state.config?.shipping?.portal_url;
-  const result = el('div', { class: 'hint', text: 'بعد ما تحفظ هناك، ارجع هنا ودوس «تأكيد المبلغ».' });
-  const check = el('button', { class: 'btn primary sm', text: '✅ تأكيد المبلغ', onclick: async () => {
-    check.disabled = true; result.className = 'hint'; result.textContent = 'بنقرا المبلغ من J&T…';
-    try {
-      let r;
-      // القراءة من J&T ممكن تتأخر لحظات بعد الحفظ
-      for (let i = 0; i < 4; i++) {
-        r = await api('/api/admin/orders/' + order.id + '/amount/confirm', { method: 'POST', body: { collected_amount: total } });
-        if (r.matched) break;
-        if (i < 3) await new Promise((ok) => setTimeout(ok, 2000));
-      }
-      if (r.matched) { toast('اتأكد ✅ المندوب هيحصّل ' + money(total), 'ok'); await loadStats(); await loadAdminOrders(); openAdminOrder(order.id); return; }
-      result.className = 'cod-warn'; result.textContent = '⚠️ لسه المسجّل عند J&T ' + money(r.amount) + ' مش ' + money(total) + '. لو حفظته حالًا، استنى دقيقة ودوس تاني.';
-    } catch (e) { result.className = 'cod-warn'; result.textContent = e.message; }
-    check.disabled = false;
+// تعديل المبلغ على موقع J&T (بعد استلام المندوب): ننسخ البوليصة ونفتح الموقع،
+// ولما الإدارة ترجع للصفحة نقرا المبلغ الجديد لوحدنا
+let portalOrder = null;
+function portalButton(order) {
+  return el('button', { class: 'btn primary sm', text: '✏️ تعديل المبلغ على موقع J&T', onclick: () => {
+    portalOrder = order;
+    copyText(order.carrier_ref);
+    window.open(state.config.shipping.portal_url, '_blank', 'noopener');
   } });
-  const row = (label, value) => el('div', { class: 'line' }, el('span', { text: label }), el('b', { dir: 'ltr', text: value }), el('button', { class: 'btn sm', text: '📋 نسخ', onclick: () => copyText(value) }));
-  return el('div', { class: 'carrier-edit' },
-    el('b', { text: 'عدّل المبلغ على موقع J&T' }),
-    row('١. دوّر على البوليصة:', order.carrier_ref),
-    row('٢. اكتب مبلغ التحصيل:', String(total)),
-    el('div', { class: 'line' }, el('a', { class: 'btn sm', href: url, target: '_blank', rel: 'noopener', text: '🌐 افتح موقع J&T' }), check),
-    result);
 }
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !portalOrder) return;
+  const before = portalOrder; portalOrder = null;
+  await new Promise((ok) => setTimeout(ok, 1500)); // القراءة من J&T ممكن تتأخر لحظات بعد الحفظ
+  await syncStatuses(true);
+  try {
+    const { order } = await api('/api/admin/orders/' + before.id);
+    if (courierDue(order) === courierDue(before)) return;
+    toast('المبلغ اتحدّث: ' + money(courierDue(order)) + ' ✅', 'ok');
+    if ($('#modal-order').classList.contains('open')) openAdminOrder(order.id);
+  } catch { /* هيتحدّث في المزامنة الجاية */ }
+});
 async function openAdminOrder(id) {
   try { const { order } = await api('/api/admin/orders/' + id);
     $('#orderModalTitle').textContent = 'شحنة ' + shipCode(order);
@@ -468,22 +469,17 @@ async function openAdminOrder(id) {
       const saveAmt = async (raw) => {
         const val = Number(raw);
         if (String(raw).trim() === '' || !Number.isFinite(val) || val < 0) return toast('اكتب مبلغ صحيح', 'err');
-        if (viaPortal) {
-          slot.replaceChildren(carrierEditPanel(order, val));
-          copyText(order.carrier_ref);
-          window.open(portal, '_blank', 'noopener');
-          return;
-        }
         if (!confirm('المندوب هيحصّل من العميل ' + money(val) + ' شامل الشحن، بدل ' + money(courierDue(order)) + '. تمام؟')) return;
         try { await api('/api/admin/orders/' + id + '/amount', { method: 'PATCH', body: { collected_amount: val } }); toast('تم تعديل المبلغ', 'ok'); await loadStats(); await loadAdminOrders(); openAdminOrder(id); }
         catch (e) {
           toast(e.message, 'err');
-          if (e.status === 409 && portal) slot.replaceChildren(carrierEditPanel(order, val));
+          if (e.status === 409 && portal) slot.replaceChildren(portalButton(order));
         }
       };
-      actions.append(el('div', { class: 'line' },
+      if (viaPortal) actions.append(el('div', { class: 'line' }, portalButton(order)));
+      else actions.append(el('div', { class: 'line' },
         el('span', { text: 'مبلغ التحصيل (شامل الشحن):' }), amt,
-        el('button', { class: 'btn primary sm', text: viaPortal ? '✏️ تعديل سريع على موقع J&T' : '💾 تعديل المبلغ', onclick: () => saveAmt(amt.value) }),
+        el('button', { class: 'btn primary sm', text: '💾 تعديل المبلغ', onclick: () => saveAmt(amt.value) }),
         el('button', { class: 'btn sm', text: '✅ مدفوع (تحصيل صفر)', onclick: () => { amt.value = '0'; saveAmt(0); } }),
       ), slot);
     }

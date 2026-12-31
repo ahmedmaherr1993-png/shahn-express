@@ -2,7 +2,7 @@ import express from 'express';
 import { get, all, run, lastId, now } from '../db.js';
 import { ah } from '../util.js';
 import { authenticate, requireAdmin } from '../auth.js';
-import { addEvent, getEvents, createShipment, merchantBalance, shipOrder, editOrderAmount, confirmCarrierAmount, syncOrderStatuses } from '../orders.service.js';
+import { addEvent, getEvents, createShipment, merchantBalance, shipOrder, editOrderAmount, syncOrderStatuses } from '../orders.service.js';
 import { buildMerchantStatement } from '../statement.js';
 import { STATUS_KEYS, STATUS_LABELS } from '../constants.js';
 import { getShippingProvider } from '../shipping/index.js';
@@ -104,12 +104,6 @@ adminRouter.patch('/orders/:id/amount', ah(async (req, res) => {
     const order = await editOrderAmount(Number(req.params.id), req.body.collected_amount);
     res.json({ order: { ...(await fullOrder(order.id)), events: await getEvents(order.id) } });
   } catch (err) { res.status(err.status || 502).json({ error: err.message || 'تعذّر تعديل المبلغ' }); }
-}));
-
-// تأكيد مبلغ اتعدّل على موقع J&T (بعد استلام المندوب)
-adminRouter.post('/orders/:id/amount/confirm', ah(async (req, res) => {
-  try { res.json(await confirmCarrierAmount(Number(req.params.id), req.body.collected_amount)); }
-  catch (err) { res.status(err.status || 502).json({ error: err.message || 'تعذّر التأكد من المبلغ' }); }
 }));
 
 // إرسال لشركة الشحن (إعادة محاولة لو الإرسال التلقائي فشل)
