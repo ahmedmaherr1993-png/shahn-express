@@ -140,6 +140,9 @@ const MIGRATIONS = [
   "ALTER TABLE users ADD COLUMN pickup_street TEXT",
   "ALTER TABLE orders ADD COLUMN courier_phone TEXT",
   "ALTER TABLE orders ADD COLUMN printed_at TEXT",
+  // المبلغ المسجّل عند شركة الشحن (اللي المندوب هيحصّله فعلًا) ووقت آخر إرسال مننا
+  "ALTER TABLE orders ADD COLUMN carrier_cod REAL",
+  "ALTER TABLE orders ADD COLUMN carrier_cod_at TEXT",
 ];
 
 export async function initDb() {

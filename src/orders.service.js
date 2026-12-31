@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { get, all, run, lastId, now } from './db.js';
-import { SHIPMENT_TYPE_KEYS, STATUS_KEYS, STATUS_LABELS, DEFAULT_SHIPPING_FEE, computeCollected, isEgMobile, normalizePhone, PHONE_HINT } from './constants.js';
+import { SHIPMENT_TYPE_KEYS, STATUS_KEYS, STATUS_LABELS, DEFAULT_SHIPPING_FEE, computeCollected, amountsFromCollected, roundMoney, isEgMobile, normalizePhone, PHONE_HINT } from './constants.js';
 import { getShippingProvider } from './shipping/index.js';
 
 // إرسال الشحنة لشركة الشحن وتخزين رقم البوليصة (carrier_ref). يُستخدم عند الإنشاء وعند زر الإرسال.
@@ -14,15 +14,16 @@ export async function shipOrder(orderId) {
   const provider = getShippingProvider();
   const result = await provider.createShipment(order);
   const status = result.status || 'registered';
-  await run('UPDATE orders SET carrier_ref = ?, carrier_name = ?, status = ?, updated_at = ? WHERE id = ?',
-    [result.carrierRef, result.carrierName || null, status, now(), orderId]);
+  const cod = result.codAmount ?? null;
+  await run('UPDATE orders SET carrier_ref = ?, carrier_name = ?, status = ?, carrier_cod = ?, carrier_cod_at = ?, updated_at = ? WHERE id = ?',
+    [result.carrierRef, result.carrierName || null, status, cod, cod == null ? null : now(), now(), orderId]);
   await addEvent(orderId, status, `تم التسجيل في الشحن — رقم: ${result.carrierRef}`);
   return result;
 }
 
-// تعديل مبلغ الأوردر (التحصيل). لو الشحنة متسجّلة في J&T، يحدّثها عندهم أولًا
-// (J&T تسمح بالتعديل فقط قبل استلام المندوب للشحنة).
-export async function editOrderAmount(orderId, orderValue) {
+// تعديل مبلغ التحصيل (إجمالي اللي المندوب يحصّله، شامل الشحن). لو الشحنة متسجّلة
+// في J&T، يحدّثها عندهم أولًا (J&T تسمح بالتعديل فقط قبل استلام المندوب للشحنة).
+export async function editOrderAmount(orderId, collectedAmount) {
   const order = await get(
     `SELECT o.*, u.brand_name, u.name AS customer_name, u.phone AS customer_phone,
             u.pickup_prov, u.pickup_city, u.pickup_area, u.pickup_street
@@ -31,18 +32,51 @@ export async function editOrderAmount(orderId, orderValue) {
   if (['cancelled', 'delivered', 'returned'].includes(order.status)) {
     const e = new Error('مش ممكن تعديل الشحنة في حالتها الحالية'); e.status = 400; throw e;
   }
-  const ov = Number(orderValue);
-  if (!Number.isFinite(ov) || ov < 0) { const e = new Error('المبلغ غير صحيح'); e.status = 400; throw e; }
-  const collected = computeCollected(order.type, ov, order.replacement_value, order.shipping_fee);
+  const total = parseAmount(collectedAmount);
+  const amounts = amountsFromCollected(order, total);
   // لو متسجّلة في شركة الشحن، نعدّلها عندهم الأول (يفشل لو اتستلمت)
+  const patch = { ...amounts };
   if (order.carrier_ref) {
     const provider = getShippingProvider();
-    if (provider.modify) await provider.modify({ ...order, order_value: ov });
+    if (provider.modify) {
+      await provider.modify({ ...order, ...amounts });
+      patch.carrier_cod = total; patch.carrier_cod_at = now();
+    }
   }
-  await run('UPDATE orders SET order_value = ?, collected_amount = ?, cod_amount = ?, updated_at = ? WHERE id = ?',
-    [ov, collected, collected, now(), orderId]);
-  await addEvent(orderId, order.status, `تم تعديل مبلغ التحصيل إلى ${collected}`);
+  await updateOrder(orderId, patch);
+  await addEvent(orderId, order.status, `تم تعديل مبلغ التحصيل من ${order.collected_amount} إلى ${total}`);
   return order;
+}
+
+function parseAmount(v) {
+  const n = v === '' || v == null ? NaN : Number(v);
+  if (!Number.isFinite(n) || n < 0) { const e = new Error('المبلغ غير صحيح'); e.status = 400; throw e; }
+  return roundMoney(n);
+}
+
+// تحديث أعمدة شحنة (أسماء الأعمدة من الكود بس، مش من المستخدم)
+async function updateOrder(id, patch) {
+  const cols = Object.keys(patch);
+  await run(`UPDATE orders SET ${cols.map((c) => c + ' = ?').join(', ')}, updated_at = ? WHERE id = ?`,
+    [...cols.map((c) => patch[c]), now(), id]);
+}
+
+// بعد ما نبعت مبلغ لـ J&T، القراءة منهم ممكن ترجّع القديم للحظات — نستنى قبل ما نصدّقها
+const CARRIER_SETTLE_MS = 2 * 60 * 1000;
+
+// يقارن المبلغ المقروء من J&T بآخر مبلغ نعرفه عندهم، ويرجّع التعديل المطلوب (أو null)
+function amountPatch(o, remote) {
+  if (!remote) return null;
+  if (o.carrier_cod_at && Date.now() - Date.parse(o.carrier_cod_at) < CARRIER_SETTLE_MS) return null;
+  // الشحنات القديمة (قبل عمود carrier_cod): كان بيتبعت قيمة الأوردر من غير الشحن، ولباقي الأنواع ولا حاجة
+  const known = o.carrier_cod != null ? Number(o.carrier_cod)
+    : (o.type === 'collect_deliver' ? Number(o.order_value) || 0 : 0);
+  if (remote.amount == null && known !== 0) return null; // رد ناقص — ما نصفّرش مبلغ بسببه
+  const amount = remote.amount ?? 0;
+  // نفس اللي بعتناه: نسجّله بس من غير ما نلمس الحسابات
+  if (amount === known) return o.carrier_cod == null ? { carrier_cod: amount } : null;
+  // اتغيّر على موقع J&T: ده الإجمالي اللي المندوب هيحصّله
+  return { ...amountsFromCollected(o, amount), carrier_cod: amount };
 }
 
 // مزامنة حالات الشحنات مع شركة الشحن (سحب التتبّع وتحديث الحالة للأمام فقط)
@@ -50,41 +84,29 @@ export async function syncOrderStatuses() {
   const provider = getShippingProvider();
   if (!provider.getStatus) return { checked: 0, updated: 0 };
   const rows = await all(
-    "SELECT id, code, carrier_ref, status, courier, type, order_value, replacement_value, shipping_fee FROM orders WHERE carrier_ref IS NOT NULL AND status NOT IN ('delivered','cancelled','returned')");
+    "SELECT id, code, carrier_ref, status, courier, type, order_value, replacement_value, shipping_fee, collected_amount, carrier_cod, carrier_cod_at FROM orders WHERE carrier_ref IS NOT NULL AND status NOT IN ('delivered','cancelled','returned')");
   let updated = 0;
   for (const o of rows) {
     try {
-      const r = await provider.getStatus(o.carrier_ref);
-      if (!r) continue;
-      const sets = []; const params = [];
-      let statusChanged = false; let amountChanged = false; let newCollected = null;
-      if (r.status && STATUS_KEYS.indexOf(r.status) > STATUS_KEYS.indexOf(o.status)) {
-        sets.push('status = ?'); params.push(r.status); statusChanged = true;
-      }
+      const r = (await provider.getStatus(o.carrier_ref)) || {};
+      const patch = {};
+      const statusChanged = Boolean(r.status) && STATUS_KEYS.indexOf(r.status) > STATUS_KEYS.indexOf(o.status);
+      if (statusChanged) patch.status = r.status;
       // اسم ورقم المندوب الحقيقي من تتبّع J&T
       if (r.courierName && r.courierName !== o.courier) {
-        sets.push('courier = ?'); params.push(r.courierName);
-        sets.push('courier_phone = ?'); params.push(r.courierPhone || null);
+        patch.courier = r.courierName; patch.courier_phone = r.courierPhone || null;
       }
-      // مزامنة مبلغ التحصيل لو اتعدّل على موقع J&T (لشحنات التحصيل فقط)
-      if (o.type === 'collect_deliver' && provider.getRemoteAmount) {
-        const remote = await provider.getRemoteAmount(o.code);
-        if (remote != null && Number(remote) !== Number(o.order_value)) {
-          newCollected = computeCollected(o.type, remote, o.replacement_value, o.shipping_fee);
-          sets.push('order_value = ?'); params.push(remote);
-          sets.push('collected_amount = ?'); params.push(newCollected);
-          sets.push('cod_amount = ?'); params.push(newCollected);
-          amountChanged = true;
-        }
-      }
-      if (!sets.length) continue;
-      sets.push('updated_at = ?'); params.push(now()); params.push(o.id);
-      await run('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = ?', params);
+      // مزامنة مبلغ التحصيل لو اتعدّل على موقع J&T
+      if (provider.getRemoteAmount) Object.assign(patch, amountPatch(o, await provider.getRemoteAmount(o.code)));
+      if (!Object.keys(patch).length) continue;
+      await updateOrder(o.id, patch);
       if (statusChanged) {
         await addEvent(o.id, r.status,
           'تحديث من J&T: ' + (STATUS_LABELS[r.status] || r.status) + (r.lastDesc ? ' — ' + String(r.lastDesc).slice(0, 120) : ''));
       }
-      if (amountChanged) await addEvent(o.id, o.status, 'تم تحديث مبلغ التحصيل من J&T إلى ' + newCollected);
+      if ('collected_amount' in patch) {
+        await addEvent(o.id, patch.status || o.status, `تم تحديث مبلغ التحصيل من J&T إلى ${patch.collected_amount}`);
+      }
       updated += 1;
     } catch (e) { /* نتجاهل خطأ شحنة واحدة ونكمّل */ }
   }

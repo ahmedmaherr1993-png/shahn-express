@@ -99,7 +99,9 @@ adminRouter.patch('/orders/:id', ah(async (req, res) => {
 // تعديل مبلغ التحصيل (يحدّث عند شركة الشحن لو الشحنة متسجّلة ولسه ماستلمتش)
 adminRouter.patch('/orders/:id/amount', ah(async (req, res) => {
   try {
-    const order = await editOrderAmount(Number(req.params.id), req.body.order_value);
+    // صفحات مفتوحة من قبل التحديث بتبعت order_value (من غير الشحن) — ما نفسّرهوش غلط
+    if (req.body.collected_amount === undefined) return res.status(400).json({ error: 'حدّث الصفحة وجرّب تاني' });
+    const order = await editOrderAmount(Number(req.params.id), req.body.collected_amount);
     res.json({ order: { ...(await fullOrder(order.id)), events: await getEvents(order.id) } });
   } catch (err) { res.status(err.status || 502).json({ error: err.message || 'تعذّر تعديل المبلغ' }); }
 }));

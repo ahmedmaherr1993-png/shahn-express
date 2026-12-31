@@ -44,6 +44,18 @@ export function computeCollected(type, orderValue, replacementValue, shippingFee
   return ov + sf; // collect_deliver
 }
 
+export const roundMoney = (v) => Math.round((Number(v) || 0) * 100) / 100;
+
+// عكس computeCollected: من إجمالي اللي المندوب هيحصّله نرجّع قيم الشحنة (الإجمالي شامل الشحن)
+export function amountsFromCollected(order, total) {
+  const collected = roundMoney(total);
+  let order_value = Number(order.order_value) || 0;
+  let replacement_value = Number(order.replacement_value) || 0;
+  if (order.type === 'collect_deliver') order_value = roundMoney(Math.max(0, collected - (Number(order.shipping_fee) || 0)));
+  if (order.type === 'deliver_exchange') replacement_value = collected;
+  return { order_value, replacement_value, collected_amount: collected, cod_amount: collected };
+}
+
 export const GOVERNORATES = [
   'القاهرة', 'الجيزة', 'الإسكندرية', 'القليوبية', 'الدقهلية', 'الشرقية', 'الغربية',
   'المنوفية', 'البحيرة', 'كفر الشيخ', 'دمياط', 'بورسعيد', 'الإسماعيلية', 'السويس',

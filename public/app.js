@@ -385,10 +385,13 @@ async function loadAdminOrders() {
     const { orders } = await api('/api/admin/orders?' + params.toString()); body.replaceChildren();
     if (!orders.length) { body.append(el('tr', {}, el('td', { colspan: '8', class: 'empty', text: 'مفيش شحنات' }))); return; }
     orders.forEach((o) => { const tr = el('tr', { style: 'border-inline-start: 4px solid ' + statusColor(o.status), onclick: () => openAdminOrder(o.id) });
-      tr.append(el('td', { class: 'code', 'data-label': 'الكود', text: shipCode(o) }), el('td', { 'data-label': 'التاجر', text: o.brand_name || o.customer_name }), el('td', { 'data-label': 'المستلم', text: o.recipient_name }), el('td', { 'data-label': 'المحافظة', text: o.governorate || '—' }), el('td', { 'data-label': 'النوع' }, el('span', { class: 'type-pill', text: typeLabel(o.type) })), el('td', { 'data-label': 'المحصّل', text: money(o.collected_amount) }), el('td', { 'data-label': 'الحالة' }, statusBadge(o.status)), el('td', {}, o.carrier_ref ? el('button', { class: 'btn sm primary', title: 'نزّل البوليصة', text: '🖨', onclick: (e) => { e.stopPropagation(); openWaybill('/api/admin/orders/' + o.id + '/waybill', 'بوليصة-' + shipCode(o)); } }) : null, ' ', el('span', { class: 'btn sm', text: 'تفاصيل' })));
+      tr.append(el('td', { class: 'code', 'data-label': 'الكود', text: shipCode(o) }), el('td', { 'data-label': 'التاجر', text: o.brand_name || o.customer_name }), el('td', { 'data-label': 'المستلم', text: o.recipient_name }), el('td', { 'data-label': 'المحافظة', text: o.governorate || '—' }), el('td', { 'data-label': 'النوع' }, el('span', { class: 'type-pill', text: typeLabel(o.type) })), el('td', { 'data-label': 'المحصّل' }, el('span', {}, money(o.collected_amount), codMismatch(o) ? el('div', { class: 'cod-warn', text: '⚠️ عند J&T: ' + money(o.carrier_cod) }) : null)), el('td', { 'data-label': 'الحالة' }, statusBadge(o.status)), el('td', {}, o.carrier_ref ? el('button', { class: 'btn sm primary', title: 'نزّل البوليصة', text: '🖨', onclick: (e) => { e.stopPropagation(); openWaybill('/api/admin/orders/' + o.id + '/waybill', 'بوليصة-' + shipCode(o)); } }) : null, ' ', el('span', { class: 'btn sm', text: 'تفاصيل' })));
       body.append(tr); });
   } catch (err) { body.replaceChildren(el('tr', {}, el('td', { colspan: '8', text: err.message }))); }
 }
+// اللي المندوب هيحصّله فعلًا = المسجّل عند J&T لو معروف
+const courierDue = (o) => Number(o.carrier_cod ?? o.collected_amount) || 0;
+const codMismatch = (o) => o.carrier_ref && o.carrier_cod != null && o.status !== 'cancelled' && Number(o.carrier_cod) !== Number(o.collected_amount);
 // رقم واتساب بصيغة دولية (مصر: 20 + الرقم بدون صفر البداية)
 function waNumber(p) { return '20' + String(p || '').replace(/\D/g, '').replace(/^0+/, ''); }
 // نص رسالة واتساب الجاهزة للعميل
@@ -399,7 +402,7 @@ function waMessage(o) {
     if (o.courier_phone) lines.push('رقم المندوب للتواصل: ' + o.courier_phone);
   } else if (o.status === 'delivered') lines.push('تم تسليمها ✅');
   else lines.push('جاري شحنها 📦');
-  if (Number(o.collected_amount) > 0) lines.push('المبلغ المطلوب تحصيله: ' + money(o.collected_amount));
+  if (courierDue(o) > 0) lines.push('المبلغ المطلوب تحصيله: ' + money(courierDue(o)));
   lines.push('— VOLTR Logistics');
   return lines.join('\n');
 }
@@ -424,17 +427,20 @@ async function openAdminOrder(id) {
     if (order.courier_phone) actions.append(el('div', { class: 'line' }, el('span', { text: '📞 رقم المندوب: ' + order.courier_phone + (order.courier ? ' (' + order.courier + ')' : '') })));
     const courier = el('input', { placeholder: 'اسم المندوب', value: order.courier || '' });
     actions.append(el('div', { class: 'line' }, el('span', { text: 'المندوب:' }), courier, el('button', { class: 'btn sm', text: 'حفظ', onclick: async () => { try { await api('/api/admin/orders/' + id, { method: 'PATCH', body: { courier: courier.value } }); toast('تم', 'ok'); loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } })));
-    // تعديل مبلغ التحصيل (يحدّث عند J&T لو متسجّلة ولسه ماستلمتش)
+    if (codMismatch(order)) actions.append(el('div', { class: 'cod-warn', text: '⚠️ المندوب ' + (order.status === 'delivered' ? 'كان المفروض يحصّل ' : 'هيحصّل ') + money(order.carrier_cod) + ' (المسجّل عند J&T)، والمكتوب هنا ' + money(order.collected_amount) }));
+    // تعديل مبلغ التحصيل الكامل (يحدّث عند J&T لو متسجّلة ولسه ماستلمتش)
     if (!['cancelled', 'delivered', 'returned'].includes(order.status)) {
-      const amt = el('input', { type: 'number', min: '0', step: '1', value: String(order.order_value || 0), style: 'max-width:130px' });
-      const saveAmt = async (val) => {
-        if (order.carrier_ref && !confirm('هيتعدّل كمان عند شركة الشحن J&T (لو الشحنة لسه ماستلمتش). تمام؟')) return;
-        try { await api('/api/admin/orders/' + id + '/amount', { method: 'PATCH', body: { order_value: val } }); toast('تم تعديل المبلغ', 'ok'); await loadStats(); await loadAdminOrders(); openAdminOrder(id); }
+      const amt = el('input', { type: 'number', min: '0', step: '1', value: String(order.collected_amount || 0), style: 'max-width:130px' });
+      const saveAmt = async (raw) => {
+        const val = Number(raw);
+        if (String(raw).trim() === '' || !Number.isFinite(val) || val < 0) return toast('اكتب مبلغ صحيح', 'err');
+        if (!confirm('المندوب هيحصّل من العميل ' + money(val) + ' شامل الشحن، بدل ' + money(courierDue(order)) + '. تمام؟')) return;
+        try { await api('/api/admin/orders/' + id + '/amount', { method: 'PATCH', body: { collected_amount: val } }); toast('تم تعديل المبلغ', 'ok'); await loadStats(); await loadAdminOrders(); openAdminOrder(id); }
         catch (e) { toast(e.message, 'err'); }
       };
       actions.append(el('div', { class: 'line' },
-        el('span', { text: 'مبلغ الأوردر:' }), amt,
-        el('button', { class: 'btn primary sm', text: '💾 تعديل المبلغ', onclick: () => saveAmt(Number(amt.value) || 0) }),
+        el('span', { text: 'مبلغ التحصيل (شامل الشحن):' }), amt,
+        el('button', { class: 'btn primary sm', text: '💾 تعديل المبلغ', onclick: () => saveAmt(amt.value) }),
         el('button', { class: 'btn sm', text: '✅ مدفوع (تحصيل صفر)', onclick: () => { amt.value = '0'; saveAmt(0); } }),
       ));
     }

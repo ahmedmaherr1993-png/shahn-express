@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { config } from '../config.js';
+import { roundMoney } from '../constants.js';
 
 /**
  * ============================================================
@@ -83,7 +84,6 @@ function mapScan(detail) {
 
 // بناء جسم طلب J&T (addOrder) — operateType: 1 إنشاء، 2 تعديل
 function buildOrderBiz(order, operateType) {
-  const isCOD = order.type === 'collect_deliver';
   const biz = {
     customerCode: jt.customerCode,
     digest: businessDigest(),
@@ -98,11 +98,11 @@ function buildOrderBiz(order, operateType) {
     sender: sender(order),
     receiver: receiver(order),
     remark: (order.notes || '').slice(0, 200),
+    // إجمالي اللي المندوب يحصّله (شامل الشحن) لكل أنواع الشحنات.
+    // لازم يتبعت حتى لو صفر: لو الحقل ناقص في التعديل، J&T بتسيب المبلغ القديم.
+    itemsValue: String(roundMoney(order.collected_amount)),
+    priceCurrency: 'EGP',
   };
-  if (isCOD && Number(order.order_value) > 0) {
-    biz.itemsValue = String(order.order_value);
-    biz.priceCurrency = 'EGP';
-  }
   return biz;
 }
 
@@ -124,6 +124,7 @@ export const jtProvider = {
       carrierRef: String(data.data.billCode),
       carrierName: jtProvider.label,
       status: 'registered',
+      codAmount: roundMoney(order.collected_amount),
       raw: data.data,
     };
   },
@@ -134,10 +135,12 @@ export const jtProvider = {
     const { data } = await postJT('/api/order/addOrder', buildOrderBiz(order, 2));
     if (String(data.code) !== '1') {
       // 145003042 = فشل تعديل الطلب (غالبًا لأن الشحنة اتستلمت بالفعل)
-      const picked = String(data.code) === '145003042';
-      throw new Error(picked
-        ? 'مش ممكن التعديل — الشحنة اتستلمت بالفعل من المندوب عند J&T'
+      const locked = String(data.code) === '145003042';
+      const e = new Error(locked
+        ? 'J&T رفضت التعديل من هنا — غالبًا المندوب استلم الشحنة (145003042)'
         : `J&T رفضت التعديل: ${data.msg || 'خطأ'} (${data.code || '؟'})`);
+      e.status = 409;
+      throw e;
     }
     return { carrierRef: order.carrier_ref, raw: data.data };
   },
@@ -199,7 +202,10 @@ export const jtProvider = {
     return { status: best, courierName, courierPhone, lastDesc: last ? (last.desc || '') : '', events: details, raw: data.data };
   },
 
-  /** قراءة مبلغ التحصيل الحالي (itemsValue) من J&T عبر getOrders — لمزامنة أي تعديل تم على موقعهم */
+  /**
+   * قراءة مبلغ التحصيل الحالي من J&T عبر getOrders — لمزامنة أي تعديل تم على موقعهم.
+   * null = الشحنة مش موجودة/خطأ. { amount: null } = موجودة ومن غير مبلغ مسجّل.
+   */
   async getRemoteAmount(txlogisticId) {
     if (!this.configured || !txlogisticId) return null;
     const { data } = await postJT('/api/order/getOrders', {
@@ -207,8 +213,9 @@ export const jtProvider = {
     });
     if (String(data.code) !== '1') return null;
     const rec = (data.data || [])[0];
-    if (!rec || rec.itemsValue == null) return null;
+    if (!rec) return null;
+    if (rec.itemsValue == null || rec.itemsValue === '') return { amount: null };
     const v = Number(rec.itemsValue);
-    return Number.isFinite(v) ? v : null;
+    return Number.isFinite(v) ? { amount: roundMoney(v) } : null;
   },
 };
