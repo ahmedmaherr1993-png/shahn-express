@@ -128,30 +128,41 @@ adminRouter.get('/orders/:id/waybill', ah(async (req, res) => {
   } catch (e) { res.status(502).json({ error: e.message || 'تعذّر جلب البوليصة' }); }
 }));
 
-// طباعة كل البوالص الجاهزة (المسجّلة في الشحن وغير المنتهية) في ملف PDF واحد
+// طباعة البوالص في ملف PDF واحد. افتراضيًا: الجديدة اللي لسه ماتطبعتش فقط.
+// ?all=1 يطبع كل الجاهزة حتى المطبوعة قبل كده.
 adminRouter.get('/orders/bulk/waybills', ah(async (req, res) => {
-  const rows = await all(
-    "SELECT id, code, carrier_ref FROM orders WHERE carrier_ref IS NOT NULL AND status NOT IN ('cancelled','delivered','returned') ORDER BY id DESC");
-  if (!rows.length) return res.status(404).json({ error: 'مفيش بوالص جاهزة للطباعة' });
+  const all_ = req.query.all === '1';
+  const date = (req.query.date || '').trim(); // YYYY-MM-DD؛ فاضي = النهاردة (توقيت مصر +2)
+  const params = [];
+  let where = "carrier_ref IS NOT NULL AND status NOT IN ('cancelled','delivered','returned')";
+  if (date) { where += " AND date(created_at, '+2 hours') = ?"; params.push(date); }
+  else { where += " AND date(created_at, '+2 hours') = date('now', '+2 hours')"; }
+  if (!all_) where += ' AND printed_at IS NULL';
+  const rows = await all('SELECT id, code, carrier_ref FROM orders WHERE ' + where + ' ORDER BY id DESC', params);
+  if (!rows.length) {
+    return res.status(404).json({ error: all_ ? 'مفيش بوالص في اليوم ده' : 'مفيش بوالص جديدة في اليوم ده — كله اتطبع قبل كده' });
+  }
   const provider = getShippingProvider();
   if (!provider.getWaybill) return res.status(400).json({ error: 'طباعة البوليصة غير متاحة' });
   const { PDFDocument } = await import('pdf-lib');
   const merged = await PDFDocument.create();
-  let ok = 0; const failed = [];
+  const okIds = []; const failed = [];
   for (const o of rows) {
     try {
       const { base64 } = await provider.getWaybill(o.carrier_ref);
       const src = await PDFDocument.load(Buffer.from(base64, 'base64'));
       const pages = await merged.copyPages(src, src.getPageIndices());
       pages.forEach((p) => merged.addPage(p));
-      ok += 1;
+      okIds.push(o.id);
     } catch (e) { failed.push(o.code); }
   }
-  if (!ok) return res.status(502).json({ error: 'تعذّر جلب أي بوليصة من شركة الشحن' });
+  if (!okIds.length) return res.status(502).json({ error: 'تعذّر جلب أي بوليصة من شركة الشحن' });
+  // علّم البوالص اللي اتطبعت عشان ماتتكررش في المرة الجاية
+  await run('UPDATE orders SET printed_at = ? WHERE id IN (' + okIds.map(() => '?').join(',') + ')', [now(), ...okIds]);
   const bytes = await merged.save();
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', 'attachment; filename="all-waybills.pdf"');
-  res.setHeader('X-Waybills-Count', String(ok));
+  res.setHeader('Content-Disposition', 'attachment; filename="waybills.pdf"');
+  res.setHeader('X-Waybills-Count', String(okIds.length));
   res.setHeader('X-Waybills-Failed', String(failed.length));
   res.send(Buffer.from(bytes));
 }));

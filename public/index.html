@@ -105,7 +105,9 @@
           <select id="adminStatus"><option value="">كل الحالات</option></select>
           <input id="adminSearch" type="search" placeholder="بحث بالكود / المستلم / التاجر" />
           <button class="btn" id="adminRefresh">تحديث</button>
-          <button class="btn primary" id="adminBulkWaybills">🖨 اطبع كل البوالص الجاهزة</button>
+          <input type="date" id="adminWbDate" title="تاريخ البوالص" />
+          <button class="btn primary" id="adminBulkWaybills">🖨 اطبع بوالص اليوم</button>
+          <button class="btn" id="adminReprintDay" title="يعيد طباعة كل بوالص اليوم ده حتى المطبوعة">↻ إعادة طباعة اليوم</button>
         </div>
         <div class="table-wrap">
           <table class="data-table">

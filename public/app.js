@@ -359,8 +359,14 @@ function wireAdmin() {
     if (st.dataset.panel === 'pricing') renderPricing();
   }));
   $('#adminRefresh').addEventListener('click', loadAdminOrders);
+  const wbDate = $('#adminWbDate');
+  if (wbDate && !wbDate.value) { const d = new Date(); wbDate.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  const dayParam = () => (wbDate && wbDate.value ? 'date=' + wbDate.value : '');
+  const dayName = () => (wbDate && wbDate.value ? wbDate.value : 'اليوم');
   const bulkWb = $('#adminBulkWaybills');
-  if (bulkWb) bulkWb.addEventListener('click', () => { toast('بنجمّع البوالص الجاهزة… ممكن تاخد شوية'); openWaybill('/api/admin/orders/bulk/waybills', 'كل-البوالص-الجاهزة'); });
+  if (bulkWb) bulkWb.addEventListener('click', () => { toast('بنجمّع بوالص اليوم… ممكن تاخد شوية'); openWaybill('/api/admin/orders/bulk/waybills?' + dayParam(), 'بوالص-' + dayName()); });
+  const reprint = $('#adminReprintDay');
+  if (reprint) reprint.addEventListener('click', () => { if (!confirm('هيعيد طباعة كل بوالص اليوم ده حتى اللي اتطبعت قبل كده. تمام؟')) return; toast('بنجمّع بوالص اليوم…'); openWaybill('/api/admin/orders/bulk/waybills?all=1&' + dayParam(), 'بوالص-' + dayName()); });
   $('#adminStatus').addEventListener('change', loadAdminOrders);
   let t; $('#adminSearch').addEventListener('input', () => { clearTimeout(t); t = setTimeout(loadAdminOrders, 350); });
 }

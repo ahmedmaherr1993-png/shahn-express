@@ -139,6 +139,7 @@ const MIGRATIONS = [
   "ALTER TABLE users ADD COLUMN pickup_area TEXT",
   "ALTER TABLE users ADD COLUMN pickup_street TEXT",
   "ALTER TABLE orders ADD COLUMN courier_phone TEXT",
+  "ALTER TABLE orders ADD COLUMN printed_at TEXT",
 ];
 
 export async function initDb() {
