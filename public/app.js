@@ -383,6 +383,26 @@ async function loadAdminOrders() {
       body.append(tr); });
   } catch (err) { body.replaceChildren(el('tr', {}, el('td', { colspan: '8', text: err.message }))); }
 }
+// رقم واتساب بصيغة دولية (مصر: 20 + الرقم بدون صفر البداية)
+function waNumber(p) { return '20' + String(p || '').replace(/\D/g, '').replace(/^0+/, ''); }
+// نص رسالة واتساب الجاهزة للعميل
+function waMessage(o) {
+  const lines = ['مرحبًا ' + (o.recipient_name || '') + ' 👋', 'شحنتك رقم ' + shipCode(o) + (o.brand_name ? ' من ' + o.brand_name : '')];
+  if (o.status === 'out_for_delivery') lines.push('خرجت للتسليم النهاردة' + (o.courier ? ' مع المندوب ' + o.courier : '') + ' 🚚');
+  else if (o.status === 'delivered') lines.push('تم تسليمها ✅');
+  else lines.push('جاري شحنها 📦');
+  if (Number(o.collected_amount) > 0) lines.push('المبلغ المطلوب تحصيله: ' + money(o.collected_amount));
+  lines.push('— VOLTR Logistics');
+  return lines.join('\n');
+}
+function waButton(o) {
+  if (!o.recipient_phone) return null;
+  return el('a', {
+    class: 'btn sm', style: 'background:#25D366;border-color:#25D366;color:#fff;font-weight:700;text-decoration:none',
+    href: 'https://wa.me/' + waNumber(o.recipient_phone) + '?text=' + encodeURIComponent(waMessage(o)),
+    target: '_blank', rel: 'noopener', text: '📱 واتساب للعميل',
+  });
+}
 async function openAdminOrder(id) {
   try { const { order } = await api('/api/admin/orders/' + id);
     $('#orderModalTitle').textContent = 'شحنة ' + shipCode(order);
@@ -409,6 +429,8 @@ async function openAdminOrder(id) {
         el('button', { class: 'btn sm', text: '✅ مدفوع (تحصيل صفر)', onclick: () => { amt.value = '0'; saveAmt(0); } }),
       ));
     }
+    const wab = waButton(order);
+    if (wab) actions.append(el('div', { class: 'line' }, el('span', { text: 'إبلاغ العميل:' }), wab));
     const ship = el('div', { class: 'line' });
     if (order.carrier_ref) ship.append(el('span', { text: '✅ متسجّلة بالشحن: ' + order.carrier_ref }), el('button', { class: 'btn primary sm', text: '🖨 نزّل بوليصة J&T', onclick: () => openWaybill('/api/admin/orders/' + id + '/waybill', 'بوليصة-' + shipCode(order)) }));
     else ship.append(el('button', { class: 'btn primary sm', text: '🚚 إرسال لشركة الشحن (' + state.config.shipping.label + ')', onclick: async () => { try { await api('/api/admin/orders/' + id + '/ship', { method: 'POST' }); toast('تم', 'ok'); await loadAdminOrders(); openAdminOrder(id); } catch (e) { toast(e.message, 'err'); } } }));
