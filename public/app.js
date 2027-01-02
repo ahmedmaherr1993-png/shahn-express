@@ -241,7 +241,7 @@ function orderDetailGrid(o) {
     field('النوع', typeLabel(o.type)), field('المحصّل', money(o.collected_amount)),
     field('المستلم', o.recipient_name), field('الموبايل', o.recipient_phone),
     field('المحافظة', o.governorate), field('المدينة', o.city),
-    field('المنطقة', o.area), field('الشحن', money(o.shipping_fee)),
+    field('المنطقة', o.area),
     o.type === 'collect_deliver' ? field('قيمة الأوردر', money(o.order_value)) : null,
     o.type === 'deliver_exchange' ? field('قيمة الاستبدال', money(o.replacement_value)) : null,
     field('العنوان', o.dropoff_address, true),
@@ -272,7 +272,7 @@ function shipmentFormFields(getFee) {
     ovWrap.hidden = t !== 'collect_deliver'; rvWrap.hidden = t !== 'deliver_exchange';
     const f = getFee ? getFee(gSel.value) : fee();
     const c = collectedPreview(t, ov.value, rv.value, f);
-    calc.replaceChildren(el('span', { text: 'يُحصّل من المستلم (الشحن ' + money(f) + ')' }), el('b', { text: money(c) }));
+    calc.replaceChildren(el('span', { text: 'يُحصّل من المستلم' }), el('b', { text: money(c) }));
   }
   [tSel, gSel, ov, rv].forEach((x) => x.addEventListener('input', refresh));
   refresh();
@@ -469,7 +469,7 @@ async function openAdminOrder(id) {
       const saveAmt = async (raw) => {
         const val = Number(raw);
         if (String(raw).trim() === '' || !Number.isFinite(val) || val < 0) return toast('اكتب مبلغ صحيح', 'err');
-        if (!confirm('المندوب هيحصّل من العميل ' + money(val) + ' شامل الشحن، بدل ' + money(courierDue(order)) + '. تمام؟')) return;
+        if (!confirm('المندوب هيحصّل من العميل ' + money(val) + ' بدل ' + money(courierDue(order)) + '. تمام؟')) return;
         try { await api('/api/admin/orders/' + id + '/amount', { method: 'PATCH', body: { collected_amount: val } }); toast('تم تعديل المبلغ', 'ok'); await loadStats(); await loadAdminOrders(); openAdminOrder(id); }
         catch (e) {
           toast(e.message, 'err');
@@ -478,7 +478,7 @@ async function openAdminOrder(id) {
       };
       if (viaPortal) actions.append(el('div', { class: 'line' }, portalButton(order)));
       else actions.append(el('div', { class: 'line' },
-        el('span', { text: 'مبلغ التحصيل (شامل الشحن):' }), amt,
+        el('span', { text: 'مبلغ التحصيل:' }), amt,
         el('button', { class: 'btn primary sm', text: '💾 تعديل المبلغ', onclick: () => saveAmt(amt.value) }),
         el('button', { class: 'btn sm', text: '✅ مدفوع (تحصيل صفر)', onclick: () => { amt.value = '0'; saveAmt(0); } }),
       ), slot);
