@@ -31,14 +31,14 @@ export async function buildMerchantStatement(merchantId) {
   const ws = wb.addWorksheet('كشف حساب');
   ws.views = [{ rightToLeft: true, state: 'frozen', ySplit: 5 }];
 
-  const headers = ['م', 'الكود', 'المستلم', 'المحافظة', 'النوع', 'الحالة', 'المحصّل', 'خصم الشحن', 'خصم المرتجع', 'الصافي'];
+  const headers = ['م', 'الكود', 'المستلم', 'المحافظة', 'النوع', 'الحالة', 'المحصّل', 'خصم المرتجع', 'الصافي'];
   ws.columns = [
     { width: 5 }, { width: 14 }, { width: 18 }, { width: 14 }, { width: 16 },
-    { width: 16 }, { width: 12 }, { width: 12 }, { width: 12 }, { width: 12 },
+    { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 },
   ];
 
   // ترويسة
-  ws.mergeCells('A1', 'J1');
+  ws.mergeCells('A1', 'I1');
   const t1 = ws.getCell('A1');
   t1.value = 'VOLTR Logistics — كشف حساب التاجر';
   t1.font = { bold: true, size: 16, color: { argb: 'FFFFFFFF' } };
@@ -46,12 +46,12 @@ export async function buildMerchantStatement(merchantId) {
   t1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND_BLUE } };
   ws.getRow(1).height = 26;
 
-  ws.mergeCells('A2', 'J2');
+  ws.mergeCells('A2', 'I2');
   ws.getCell('A2').value = `التاجر: ${m.brand_name || m.name}${m.name && m.brand_name ? ' (' + m.name + ')' : ''}  —  موبايل: ${m.phone || '—'}`;
   ws.getCell('A2').alignment = { horizontal: 'right' };
   ws.getCell('A2').font = { bold: true };
 
-  ws.mergeCells('A3', 'J3');
+  ws.mergeCells('A3', 'I3');
   ws.getCell('A3').value = `تاريخ الكشف: ${fmtDate(new Date().toISOString())}`;
   ws.getCell('A3').alignment = { horizontal: 'right' };
   ws.getCell('A3').font = { color: { argb: 'FF666666' } };
@@ -73,60 +73,58 @@ export async function buildMerchantStatement(merchantId) {
   rows.forEach((r) => {
     n += 1;
     const delivered = r.status === 'delivered';
-    const collected = delivered ? Number(r.collected_amount) || 0 : 0;
-    const shipping = delivered ? Number(r.shipping_fee) || 0 : 0;
+    const collected = delivered ? (Number(r.collected_amount) || 0) - (Number(r.shipping_fee) || 0) : 0;
     const ret = r.status === 'returned' ? RETURN_FEE : 0;
-    const net = collected - shipping - ret;
+    const net = collected - ret;
     const row = ws.addRow([
       n, r.code, r.recipient_name || '—', r.governorate || '—',
       SHIPMENT_TYPE_LABELS[r.type] || r.type, STATUS_LABELS[r.status] || r.status,
-      collected, shipping, ret, net,
+      collected, ret, net,
     ]);
-    [7, 8, 9, 10].forEach((ci) => { row.getCell(ci).numFmt = '#,##0" ج"'; });
-    row.getCell(10).font = { bold: true, color: { argb: net < 0 ? 'FFC0392B' : 'FF1E7E45' } };
+    [7, 8, 9].forEach((ci) => { row.getCell(ci).numFmt = '#,##0" ج"'; });
+    row.getCell(9).font = { bold: true, color: { argb: net < 0 ? 'FFC0392B' : 'FF1E7E45' } };
     if (r.status === 'returned') row.getCell(6).font = { color: { argb: 'FFC0392B' } };
   });
 
   if (rows.length === 0) {
-    const row = ws.addRow(['', 'لا توجد شحنات مُسلّمة أو مرتجعة بعد', '', '', '', '', '', '', '', '']);
-    ws.mergeCells(`A${row.number}`, `J${row.number}`);
+    const row = ws.addRow(['', 'لا توجد شحنات مُسلّمة أو مرتجعة بعد', '', '', '', '', '', '', '']);
+    ws.mergeCells(`A${row.number}`, `I${row.number}`);
     row.getCell(1).alignment = { horizontal: 'center' };
     row.getCell(1).font = { italic: true, color: { argb: 'FF888888' } };
   }
 
   // إجمالي الجدول
-  const totalRow = ws.addRow(['', '', '', '', '', 'الإجمالي', bal.collected, bal.shipping_total, bal.return_fees, bal.collected - bal.shipping_total - bal.return_fees]);
+  const totalRow = ws.addRow(['', '', '', '', '', 'الإجمالي', bal.collected, bal.return_fees, bal.collected - bal.return_fees]);
   totalRow.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: TOTAL_BG } }; c.font = { bold: true }; });
-  [7, 8, 9, 10].forEach((ci) => { totalRow.getCell(ci).numFmt = '#,##0" ج"'; });
+  [7, 8, 9].forEach((ci) => { totalRow.getCell(ci).numFmt = '#,##0" ج"'; });
 
   // ملخّص التسوية
   ws.addRow([]);
   const summ = [
     ['إجمالي المبلغ المحصّل (شحنات مُسلّمة)', bal.collected],
-    ['− خصم الشحن', bal.shipping_total],
     [`− خصم المرتجعات (${bal.returns_count} × ${RETURN_FEE})`, bal.return_fees],
     ['− المحوّل لك سابقًا', bal.transferred],
     ['= الصافي المستحق لك الآن', bal.net_balance],
   ];
   summ.forEach((pair, idx) => {
-    const r = ws.addRow(['', '', '', '', '', '', '', pair[0], '', pair[1]]);
-    ws.mergeCells(`H${r.number}`, `I${r.number}`);
-    r.getCell(8).alignment = { horizontal: 'right' };
-    r.getCell(10).numFmt = '#,##0" ج"';
+    const r = ws.addRow(['', '', '', '', '', '', pair[0], '', pair[1]]);
+    ws.mergeCells(`G${r.number}`, `H${r.number}`);
+    r.getCell(7).alignment = { horizontal: 'right' };
+    r.getCell(9).numFmt = '#,##0" ج"';
     const last = idx === summ.length - 1;
-    r.getCell(8).font = { bold: last };
-    r.getCell(10).font = { bold: true, size: last ? 13 : 11, color: { argb: last ? BRAND_BLUE : 'FF222222' } };
-    if (last) { r.getCell(8).fill = r.getCell(10).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: TOTAL_BG } }; }
+    r.getCell(7).font = { bold: last };
+    r.getCell(9).font = { bold: true, size: last ? 13 : 11, color: { argb: last ? BRAND_BLUE : 'FF222222' } };
+    if (last) { r.getCell(7).fill = r.getCell(9).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: TOTAL_BG } }; }
   });
 
   // سجل التحويلات
   if (transfers.length) {
     ws.addRow([]);
-    const h = ws.addRow(['', '', '', '', '', '', '', 'التاريخ', 'ملاحظة', 'المبلغ المحوّل']);
-    [8, 9, 10].forEach((ci) => { h.getCell(ci).font = { bold: true }; });
+    const h = ws.addRow(['', '', '', '', '', '', 'التاريخ', 'ملاحظة', 'المبلغ المحوّل']);
+    [7, 8, 9].forEach((ci) => { h.getCell(ci).font = { bold: true }; });
     transfers.forEach((tr) => {
-      const r = ws.addRow(['', '', '', '', '', '', '', fmtDate(tr.created_at), tr.note || '—', Number(tr.amount) || 0]);
-      r.getCell(10).numFmt = '#,##0" ج"';
+      const r = ws.addRow(['', '', '', '', '', '', fmtDate(tr.created_at), tr.note || '—', Number(tr.amount) || 0]);
+      r.getCell(9).numFmt = '#,##0" ج"';
     });
   }
 

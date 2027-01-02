@@ -128,13 +128,12 @@ function statusColor(k) {
 }
 function typeLabel(k) { const t = (state.config?.shipment_types || []).find((x) => x.key === k); return t ? t.label : k; }
 function fmtDate(iso) { if (!iso) return ''; try { return new Date(iso).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }); } catch { return iso; } }
-function fee() { return Number(state.config?.default_shipping_fee) || 100; }
 // كود الشحنة المعروض = كود J&T لو موجود، وإلا كود VOLTR الداخلي
 const shipCode = (o) => (o && (o.carrier_ref || o.code)) || '';
 // موبايل مصري صحيح: 11 رقم يبدأ بـ 010/011/012/015
 const isEgMobile = (p) => /^01[0125]\d{8}$/.test(String(p || '').replace(/[^\d]/g, ''));
 const PHONE_HINT = 'لازم 11 رقم ويبدأ بـ 01 (مثال: 01012345678)';
-function collectedPreview(type, ov, rv, f) { if (type === 'deliver_only') return f; if (type === 'deliver_exchange') return Number(rv) || 0; return (Number(ov) || 0) + f; }
+function collectedPreview(type, ov, rv) { if (type === 'deliver_only') return 0; return Number(type === 'deliver_exchange' ? rv : ov) || 0; }
 function govSelect(name) { const s = el('select', name ? { name } : {}); (state.config?.governorates || []).forEach((g) => s.append(el('option', { value: g, text: g }))); return s; }
 function typeSelect() { const s = el('select'); (state.config?.shipment_types || []).forEach((t) => s.append(el('option', { value: t.key, text: t.label }))); return s; }
 
@@ -250,7 +249,7 @@ function orderDetailGrid(o) {
     o.notes ? field('ملاحظات', o.notes, true) : null,
   );
 }
-function shipmentFormFields(getFee) {
+function shipmentFormFields() {
   // يرجّع {node, read} لنموذج بيانات الشحنة
   const tSel = typeSelect();
   const rName = el('input', { placeholder: 'اسم المستلم' });
@@ -270,8 +269,7 @@ function shipmentFormFields(getFee) {
   function refresh() {
     const t = tSel.value;
     ovWrap.hidden = t !== 'collect_deliver'; rvWrap.hidden = t !== 'deliver_exchange';
-    const f = getFee ? getFee(gSel.value) : fee();
-    const c = collectedPreview(t, ov.value, rv.value, f);
+    const c = collectedPreview(t, ov.value, rv.value);
     calc.replaceChildren(el('span', { text: 'يُحصّل من المستلم' }), el('b', { text: money(c) }));
   }
   [tSel, gSel, ov, rv].forEach((x) => x.addEventListener('input', refresh));
@@ -328,12 +326,11 @@ function balanceView(b) {
   return el('div', {},
     el('div', { class: 'balance' },
       box(money(b.collected), 'المحصّل (موصّل)'),
-      box(money(b.shipping_total), 'الشحن'),
       box(b.returns_count + ' (' + money(b.return_fees) + ')', 'المرتجعات'),
       box(money(b.transferred), 'المحوّل لك'),
       box(money(b.net_balance), 'المتبقّي لك', true),
     ),
-    el('p', { class: 'hint', style: 'text-align:right;margin-top:14px', text: 'المتبقّي = المحصّل − الشحن − المرتجعات − المحوّل.' }),
+    el('p', { class: 'hint', style: 'text-align:right;margin-top:14px', text: 'المتبقّي = المحصّل − المرتجعات − المحوّل.' }),
   );
 }
 
@@ -352,11 +349,10 @@ function maybeAutoSync() { if (Date.now() - lastSync > 90000) syncStatuses(true)
 function wireAdmin() {
   document.querySelectorAll('[data-panel]').forEach((st) => st.addEventListener('click', () => {
     document.querySelectorAll('[data-panel]').forEach((x) => x.classList.remove('active')); st.classList.add('active');
-    for (const p of ['orders', 'neworder', 'merchants', 'pricing']) $('#panel-' + p).hidden = p !== st.dataset.panel;
+    for (const p of ['orders', 'neworder', 'merchants']) $('#panel-' + p).hidden = p !== st.dataset.panel;
     if (st.dataset.panel === 'orders') { loadStats(); loadAdminOrders(); maybeAutoSync(); }
     if (st.dataset.panel === 'merchants') loadMerchants();
     if (st.dataset.panel === 'neworder') renderAdminNewOrder();
-    if (st.dataset.panel === 'pricing') renderPricing();
   }));
   $('#adminRefresh').addEventListener('click', loadAdminOrders);
   const wbDate = $('#adminWbDate');
@@ -544,31 +540,10 @@ async function openSettle(m) {
     openModal('modal-settle');
   } catch (err) { toast(err.message, 'err'); }
 }
-async function renderPricing() {
-  const panel = $('#panel-pricing'); panel.replaceChildren(el('div', { class: 'empty', text: 'جاري التحميل…' }));
-  let pricing = []; try { pricing = (await api('/api/admin/pricing')).pricing; } catch (e) { panel.replaceChildren(el('div', { class: 'empty', text: e.message })); return; }
-  const map = Object.fromEntries(pricing.map((p) => [p.governorate, p.fee]));
-  panel.replaceChildren();
-  const gSel = govSelect(); const feeInp = el('input', { type: 'number', min: '0', placeholder: 'السعر' });
-  gSel.addEventListener('change', () => { if (map[gSel.value] != null) feeInp.value = map[gSel.value]; });
-  if (gSel.value && map[gSel.value] != null) feeInp.value = map[gSel.value];
-  const card = el('div', { class: 'auth-card', style: 'max-width:560px' });
-  card.append(el('h4', { text: 'سعر الشحن لكل محافظة', style: 'margin-top:0' }), el('p', { class: 'hint', style: 'text-align:right', text: 'الافتراضي ' + money(fee()) + ' للمحافظات غير المحددة.' }),
-    el('div', { class: 'admin-actions' }, el('div', { class: 'line' }, gSel, feeInp, el('button', { class: 'btn primary sm', text: 'حفظ', onclick: async () => { try { const r = await api('/api/admin/pricing', { method: 'POST', body: { governorate: gSel.value, fee: feeInp.value } }); toast('تم', 'ok'); renderPricing(); } catch (e) { toast(e.message, 'err'); } } }))));
-  if (pricing.length) {
-    const t = el('div', { class: 'table-wrap', style: 'margin-top:14px' });
-    const tb = el('table', { class: 'data-table' });
-    tb.append(el('thead', {}, el('tr', {}, el('th', { text: 'المحافظة' }), el('th', { text: 'السعر' }))));
-    const tbody = el('tbody', {});
-    pricing.forEach((p) => tbody.append(el('tr', {}, el('td', { text: p.governorate }), el('td', { text: money(p.fee) }))));
-    tb.append(tbody); t.append(tb); card.append(t);
-  }
-  panel.append(card);
-}
 
 // ===================== الإقلاع =====================
 async function boot() {
-  try { state.config = await api('/api/config', { auth: false }); } catch { state.config = { statuses: [], shipment_types: [], governorates: [], currency: 'ج', shipping: { label: 'يدوي' }, default_shipping_fee: 100 }; }
+  try { state.config = await api('/api/config', { auth: false }); } catch { state.config = { statuses: [], shipment_types: [], governorates: [], currency: 'ج', shipping: { label: 'يدوي' } }; }
   const sSel = $('#adminStatus'); (state.config.statuses || []).forEach((s) => sSel.append(el('option', { value: s.key, text: s.label })));
   const rg = $('#regGov'); (state.config.governorates || []).forEach((g) => rg.append(el('option', { value: g, text: g })));
   const rpp = $('#regPickupProv'); if (rpp) (state.config.governorates || []).forEach((g) => rpp.append(el('option', { value: g, text: g })));

@@ -2,7 +2,7 @@ import express from 'express';
 import { config, publicDir } from './config.js';
 import { get, run, now } from './db.js';
 import { hashPassword } from './auth.js';
-import { STATUSES, SHIPMENT_TYPES, GOVERNORATES, RETURN_FEE, DEFAULT_SHIPPING_FEE } from './constants.js';
+import { STATUSES, SHIPMENT_TYPES, GOVERNORATES, RETURN_FEE } from './constants.js';
 import { shippingInfo } from './shipping/index.js';
 import { authRouter } from './routes/auth.routes.js';
 import { ordersRouter, trackRouter } from './routes/orders.routes.js';
@@ -39,7 +39,6 @@ export function createApp() {
       shipment_types: SHIPMENT_TYPES,
       governorates: GOVERNORATES,
       return_fee: RETURN_FEE,
-      default_shipping_fee: DEFAULT_SHIPPING_FEE,
       shipping: shippingInfo(),
     });
   });

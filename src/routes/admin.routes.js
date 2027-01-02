@@ -99,7 +99,7 @@ adminRouter.patch('/orders/:id', ah(async (req, res) => {
 // تعديل مبلغ التحصيل (يحدّث عند شركة الشحن لو الشحنة متسجّلة ولسه ماستلمتش)
 adminRouter.patch('/orders/:id/amount', ah(async (req, res) => {
   try {
-    // صفحات مفتوحة من قبل التحديث بتبعت order_value (من غير الشحن) — ما نفسّرهوش غلط
+    // صفحات مفتوحة من قبل التحديث بتبعت order_value — ما نفسّرهوش غلط
     if (req.body.collected_amount === undefined) return res.status(400).json({ error: 'حدّث الصفحة وجرّب تاني' });
     const order = await editOrderAmount(Number(req.params.id), req.body.collected_amount);
     res.json({ order: { ...(await fullOrder(order.id)), events: await getEvents(order.id) } });
@@ -214,19 +214,4 @@ adminRouter.post('/merchants/:id/transfer', ah(async (req, res) => {
   if (amount <= 0) return res.status(400).json({ error: 'المبلغ غير صحيح' });
   await run('INSERT INTO merchant_transfers (merchant_id, amount, note, created_at) VALUES (?, ?, ?, ?)', [id, amount, (req.body.note || '').trim() || null, now()]);
   res.json({ balance: await merchantBalance(id) });
-}));
-
-// ====== تسعير المحافظات ======
-adminRouter.get('/pricing', ah(async (req, res) => {
-  res.json({ pricing: await all('SELECT governorate, fee FROM governorate_pricing ORDER BY governorate') });
-}));
-adminRouter.post('/pricing', ah(async (req, res) => {
-  const gov = (req.body.governorate || '').trim();
-  const fee = Number(req.body.fee);
-  if (!gov) return res.status(400).json({ error: 'المحافظة مطلوبة' });
-  if (!Number.isFinite(fee) || fee < 0) return res.status(400).json({ error: 'السعر غير صحيح' });
-  const ex = await get('SELECT id FROM governorate_pricing WHERE governorate = ?', [gov]);
-  if (ex) await run('UPDATE governorate_pricing SET fee = ? WHERE id = ?', [fee, ex.id]);
-  else await run('INSERT INTO governorate_pricing (governorate, fee, created_at) VALUES (?, ?, ?)', [gov, fee, now()]);
-  res.json({ pricing: await all('SELECT governorate, fee FROM governorate_pricing ORDER BY governorate') });
 }));

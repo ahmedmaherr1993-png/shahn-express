@@ -98,7 +98,7 @@ function buildOrderBiz(order, operateType) {
     sender: sender(order),
     receiver: receiver(order),
     remark: (order.notes || '').slice(0, 200),
-    // إجمالي اللي المندوب يحصّله (شامل الشحن) لكل أنواع الشحنات.
+    // إجمالي اللي المندوب يحصّله، لكل أنواع الشحنات.
     // لازم يتبعت حتى لو صفر: لو الحقل ناقص في التعديل، J&T بتسيب المبلغ القديم.
     itemsValue: String(roundMoney(order.collected_amount)),
     priceCurrency: 'EGP',

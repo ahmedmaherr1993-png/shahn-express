@@ -153,6 +153,29 @@ export async function initDb() {
   for (const stmt of MIGRATIONS) {
     try { await client.execute(stmt); } catch { /* العمود موجود بالفعل */ }
   }
+  await removeShippingFees();
+}
+
+// إلغاء رسوم الشحن من الشحنات القديمة — مرة واحدة بس. الأرقام الأصلية بتتحفظ في
+// orders_before_fee_removal، ووجود الجدول ده هو اللي بيمنع التكرار (الكل في transaction واحدة).
+// شحنة متسجّل مبلغها عند J&T شامل الشحن بتفضل زي ما هي، لأن المندوب هيحصّل المبلغ ده فعلًا.
+export async function removeShippingFees() {
+  if (await get("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'orders_before_fee_removal'")) return;
+  const feeInCollected = `shipping_fee > 0 AND type IN ('collect_deliver','deliver_only')
+    AND collected_amount = (CASE type WHEN 'collect_deliver' THEN order_value ELSE 0 END) + shipping_fee
+    AND (carrier_ref IS NULL OR carrier_cod IS NULL OR carrier_cod = collected_amount - shipping_fee)`;
+  try {
+    await client.batch([
+      `CREATE TABLE orders_before_fee_removal AS
+         SELECT id, type, order_value, shipping_fee, collected_amount, cod_amount, carrier_cod FROM orders`,
+      `UPDATE orders SET collected_amount = collected_amount - shipping_fee,
+         cod_amount = collected_amount - shipping_fee, shipping_fee = 0 WHERE ${feeInCollected}`,
+      "UPDATE orders SET shipping_fee = 0 WHERE shipping_fee > 0 AND (type = 'deliver_exchange' OR collected_amount = 0)",
+    ], 'write');
+  } catch (e) {
+    // الكل بيرجع زي ما كان وبنحاول تاني في التشغيل الجاي (أو نسخة تانية من السيرفر سبقتنا)
+    console.error('removeShippingFees:', e && e.message);
+  }
 }
 
 // تعبئة المنتجات من ملف الـseed أول مرة فقط (لو الجدول فاضي)

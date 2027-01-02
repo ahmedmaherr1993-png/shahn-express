@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { get, all, run, lastId, now } from './db.js';
-import { SHIPMENT_TYPE_KEYS, STATUS_KEYS, STATUS_LABELS, DEFAULT_SHIPPING_FEE, computeCollected, amountsFromCollected, roundMoney, isEgMobile, normalizePhone, PHONE_HINT } from './constants.js';
+import { SHIPMENT_TYPE_KEYS, STATUS_KEYS, STATUS_LABELS, computeCollected, amountsFromCollected, roundMoney, isEgMobile, normalizePhone, PHONE_HINT } from './constants.js';
 import { getShippingProvider } from './shipping/index.js';
 
 // إرسال الشحنة لشركة الشحن وتخزين رقم البوليصة (carrier_ref). يُستخدم عند الإنشاء وعند زر الإرسال.
@@ -21,7 +21,7 @@ export async function shipOrder(orderId) {
   return result;
 }
 
-// تعديل مبلغ التحصيل (إجمالي اللي المندوب يحصّله، شامل الشحن). لو الشحنة متسجّلة
+// تعديل مبلغ التحصيل (إجمالي اللي المندوب يحصّله). لو الشحنة متسجّلة
 // في J&T، يحدّثها عندهم أولًا (J&T تسمح بالتعديل فقط قبل استلام المندوب للشحنة).
 export async function editOrderAmount(orderId, collectedAmount) {
   const order = await get(
@@ -68,7 +68,7 @@ const CARRIER_SETTLE_MS = 2 * 60 * 1000;
 function amountPatch(o, remote) {
   if (!remote) return null;
   if (o.carrier_cod_at && Date.now() - Date.parse(o.carrier_cod_at) < CARRIER_SETTLE_MS) return null;
-  // الشحنات القديمة (قبل عمود carrier_cod): كان بيتبعت قيمة الأوردر من غير الشحن، ولباقي الأنواع ولا حاجة
+  // الشحنات القديمة (قبل عمود carrier_cod): كان بيتبعت قيمة الأوردر بس، ولباقي الأنواع ولا حاجة
   const known = o.carrier_cod != null ? Number(o.carrier_cod)
     : (o.type === 'collect_deliver' ? Number(o.order_value) || 0 : 0);
   if (remote.amount == null && known !== 0) return null; // رد ناقص — ما نصفّرش مبلغ بسببه
@@ -131,13 +131,6 @@ export async function getEvents(orderId) {
   return all('SELECT status, note, created_at FROM order_events WHERE order_id = ? ORDER BY id ASC', [orderId]);
 }
 
-// رسوم الشحن لمحافظة (من جدول التسعير، وإلا الافتراضي)
-export async function govFee(governorate) {
-  if (!governorate) return DEFAULT_SHIPPING_FEE;
-  const r = await get('SELECT fee FROM governorate_pricing WHERE governorate = ?', [governorate]);
-  return r ? Number(r.fee) : DEFAULT_SHIPPING_FEE;
-}
-
 // إنشاء شحنة (يستخدمه التاجر والإدارة)
 export async function createShipment({
   merchantId, type, recipient_name, recipient_phone, governorate, city, area, address,
@@ -149,10 +142,9 @@ export async function createShipment({
   if (!isEgMobile(phone)) { const e = new Error('رقم موبايل المستلم غير صحيح — ' + PHONE_HINT); e.status = 400; throw e; }
   if (!address || !String(address).trim()) { const e = new Error('عنوان المستلم مطلوب'); e.status = 400; throw e; }
 
-  const shipping_fee = await govFee(governorate);
   const ov = Number(order_value) || 0;
   const rv = Number(replacement_value) || 0;
-  const collected = computeCollected(t, ov, rv, shipping_fee);
+  const collected = computeCollected(t, ov, rv);
   const code = await genCode();
   const ts = now();
 
@@ -167,18 +159,19 @@ export async function createShipment({
       code, merchantId, (recipient_name || '').trim(), phone,
       (city || governorate || '').trim() || null, (area || '').trim() || null, governorate || null,
       'VOLTR', String(address).trim(), t, ov, rv,
-      shipping_fee, collected, collected, (notes || '').trim() || null, ts, ts,
+      0, collected, collected, (notes || '').trim() || null, ts, ts,
     ],
   );
   const id = lastId(info);
   await addEvent(id, 'new', 'تم إنشاء الشحنة');
-  return { id, code, shipping_fee, collected };
+  return { id, code, collected };
 }
 
-// ملخّص فلوس التاجر (التسوية): المحصّل − الشحن − المرتجعات − المحوّل
+// ملخّص فلوس التاجر (التسوية): المحصّل − المرتجعات − المحوّل.
+// shipping_fee بصفر، إلا شحنات اتسجّلت عند J&T شاملة الشحن قبل إلغائه: الزيادة دي مش من فلوس التاجر
 export async function merchantBalance(merchantId) {
   const delivered = await get(
-    `SELECT COALESCE(SUM(collected_amount),0) AS collected, COALESCE(SUM(shipping_fee),0) AS shipping, COUNT(*) AS cnt
+    `SELECT COALESCE(SUM(collected_amount - shipping_fee),0) AS collected, COUNT(*) AS cnt
      FROM orders WHERE customer_id = ? AND status = 'delivered'`, [merchantId]);
   const returns = await get(
     "SELECT COUNT(*) AS cnt FROM orders WHERE customer_id = ? AND status = 'returned'", [merchantId]);
@@ -186,14 +179,13 @@ export async function merchantBalance(merchantId) {
     'SELECT COALESCE(SUM(amount),0) AS s FROM merchant_transfers WHERE merchant_id = ?', [merchantId]);
   const RETURN_FEE = 90;
   const collected = Number(delivered.collected);
-  const shipping = Number(delivered.shipping);
   const returnCount = Number(returns.cnt);
   const returnFees = returnCount * RETURN_FEE;
   const transferredAmt = Number(transferred.s);
-  const net = collected - shipping - returnFees - transferredAmt;
+  const net = collected - returnFees - transferredAmt;
   return {
     delivered_count: Number(delivered.cnt),
-    collected, shipping_total: shipping,
+    collected,
     returns_count: returnCount, return_fees: returnFees,
     transferred: transferredAmt,
     net_balance: net,

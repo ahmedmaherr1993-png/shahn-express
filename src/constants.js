@@ -24,36 +24,33 @@ export const PAYMENT_KEYS = PAYMENT_TYPES.map((p) => p.key);
 
 // أنواع الشحنات (VOLTR)
 export const SHIPMENT_TYPES = [
-  { key: 'collect_deliver', label: 'تسليم وتحصيل' },   // يُحصّل: قيمة الأوردر + الشحن
-  { key: 'deliver_only', label: 'تسليم فقط' },          // يُحصّل: الشحن فقط
+  { key: 'collect_deliver', label: 'تسليم وتحصيل' },   // يُحصّل: قيمة الأوردر
+  { key: 'deliver_only', label: 'تسليم فقط' },          // مفيش تحصيل
   { key: 'deliver_exchange', label: 'تسليم واستبدال' }, // يُحصّل: قيمة الاستبدال
 ];
 export const SHIPMENT_TYPE_KEYS = SHIPMENT_TYPES.map((t) => t.key);
 export const SHIPMENT_TYPE_LABELS = Object.fromEntries(SHIPMENT_TYPES.map((t) => [t.key, t.label]));
 
-export const DEFAULT_SHIPPING_FEE = 100;
 export const RETURN_FEE = 90;
 
-// حساب المبلغ المُحصّل من المستلم حسب نوع الشحنة
-export function computeCollected(type, orderValue, replacementValue, shippingFee) {
-  const ov = Number(orderValue) || 0;
-  const rv = Number(replacementValue) || 0;
-  const sf = Number(shippingFee) || 0;
-  if (type === 'deliver_only') return sf;
-  if (type === 'deliver_exchange') return rv;
-  return ov + sf; // collect_deliver
+// حساب المبلغ المُحصّل من المستلم حسب نوع الشحنة (من غير أي رسوم شحن)
+export function computeCollected(type, orderValue, replacementValue) {
+  if (type === 'deliver_only') return 0;
+  return Number(type === 'deliver_exchange' ? replacementValue : orderValue) || 0;
 }
 
 export const roundMoney = (v) => Math.round((Number(v) || 0) * 100) / 100;
 
-// عكس computeCollected: من إجمالي اللي المندوب هيحصّله نرجّع قيم الشحنة (الإجمالي شامل الشحن)
+// عكس computeCollected: من إجمالي اللي المندوب هيحصّله نرجّع قيم الشحنة
 export function amountsFromCollected(order, total) {
   const collected = roundMoney(total);
-  let order_value = Number(order.order_value) || 0;
-  let replacement_value = Number(order.replacement_value) || 0;
-  if (order.type === 'collect_deliver') order_value = roundMoney(Math.max(0, collected - (Number(order.shipping_fee) || 0)));
-  if (order.type === 'deliver_exchange') replacement_value = collected;
-  return { order_value, replacement_value, collected_amount: collected, cod_amount: collected };
+  return {
+    order_value: order.type === 'collect_deliver' ? collected : Number(order.order_value) || 0,
+    replacement_value: order.type === 'deliver_exchange' ? collected : Number(order.replacement_value) || 0,
+    shipping_fee: 0,
+    collected_amount: collected,
+    cod_amount: collected,
+  };
 }
 
 export const GOVERNORATES = [
